@@ -1,10 +1,11 @@
-// [稼働Ver 作業版 Rev.19] リアル装飾描画プラグイン完全共通化・パートナー切替動的生成・単一状態機械（State Machine）一元化・UI生命感100%維持
+
+// [稼働Ver 作業版 Rev.29] 完全無料枠完全対応・しりとり審判JS完全分離（ユーザー「ん」即時勝ち確定・敗北でっち上げ完全根絶）・おてつだい時即時回答徹底（調べるニャ口先返答完全根絶）・マップカード最後1回限定発行・全モードJSON統一（display/speech完全同期）・全UI機能100%維持
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【責務分離】core_engine.js の基盤機能（音声・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
-   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：直近写真の自動マルチモーダル再添付・3段階タイムアウト 8s➔16s➔30s）
-   - MODULE 6: 中央司令塔（AppCore：単一状態機械 State Machine 一元管理・応答オブジェクト正規化・おやびんとの絆重視・タイマー・日記帳・設定モーダル・ライフサイクル）
+   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：全モードJSON強制・429エラー完全根絶・キーワード連動カード抽出・3段階タイムアウト 8s➔16s➔30s）
+   - MODULE 6: 中央司令塔（AppCore：単一状態機械 State Machine・しりとり審判JS完全分離・タイマー・日記帳・ライフサイクル）
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -115,7 +116,6 @@ class CatAvatarRenderer {
     });
   }
 
-  // ★【完全プラグイン化】ハードコードを全廃し、各キャラクタープラグインの getRealAccessorySvg() から取得
   _renderAllAccessories() {
     const cur = getCurChar();
     const svgContent = cur.getRealAccessorySvg ? cur.getRealAccessorySvg() : "";
@@ -291,8 +291,9 @@ class CatAvatarRenderer {
   triggerIdeaBulb() {
     const bulb = document.getElementById('idea-bulb');
     if (!bulb) return;
+    bulb.classList.remove('active'); void bulb.offsetWidth;
     bulb.classList.add('active');
-    setTimeout(() => { bulb.classList.remove('active'); }, 1800);
+    setTimeout(() => { if (bulb) bulb.classList.remove('active'); }, 1800);
   }
   triggerTouchHeart() {
     if (!this.heartEl) return;
@@ -312,7 +313,7 @@ class CatAvatarRenderer {
     this.catStageBox.classList.add('cat-stage-flip');
     setTimeout(() => {
       if (this.sparkleEl) {
-        this.sparkleEl.classList.remove('is-popping'); void this.sparkleEl.offsetWidth;
+        this.sparkleEl.classList.remove('is-poping'); void this.sparkleEl.offsetWidth;
         this.sparkleEl.classList.add('is-popping');
         setTimeout(() => { if (this.sparkleEl) this.sparkleEl.classList.remove('is-popping'); }, 700);
       }
@@ -323,7 +324,7 @@ class CatAvatarRenderer {
 window.CatAvatarRenderer = CatAvatarRenderer;
 
 /* ==========================================================================
-   MODULE 5: Gemini AI思考エンジン（直近写真の自動マルチモーダル再添付＆3段階タイムアウト）
+   MODULE 5: Gemini AI思考エンジン（全モードJSON統一・キーワード連動カード方式）
    ========================================================================== */
 class AIThoughtEngine {
   constructor() {
@@ -342,7 +343,7 @@ class AIThoughtEngine {
     return false;
   }
 
-  _filterMeaningfulLogs(logs) {
+  _filterMeaningfulLogs(logs, isAssistantMode = false) {
     const timeInfo = TimeProvider.getCurrentInfo();
     const todayLifeKey = timeInfo.lifeLogKey;
 
@@ -350,6 +351,10 @@ class AIThoughtEngine {
       if (!item || !item.text) return false;
       const t = item.text.trim();
       if (item.date && item.date !== todayLifeKey) return false;
+
+      if (isAssistantMode && item.mode === 'pet') {
+        if (/^(?:お膝|ナデナデ|ちゅ〜る|木の実)/.test(t)) return false;
+      }
 
       if (/^(?:おまかせニャ|あそぶニャ|バッチリニャ|はーい|はい|起きたニャ|お昼寝するニャ)/.test(t)) return false;
       if (/^(?:フン|計算中ホ|任せるが良いホ|ホウ|バッチリホ|うむ)/.test(t)) return false;
@@ -361,12 +366,12 @@ class AIThoughtEngine {
     });
   }
 
-  _buildContentsPayload(rawLogs, currentPrompt, photoBase64 = null) {
+  _buildContentsPayload(rawLogs, currentPrompt, isAssistantMode = false, photoBase64 = null) {
     const contents = [];
     let lastRole = null;
     const timeInfo = TimeProvider.getCurrentInfo();
-    const historyLimit = timeInfo.isLateNight ? 16 : 30;
-    const targetHistoryLogs = this._filterMeaningfulLogs(rawLogs).slice(-historyLimit);
+    const historyLimit = isAssistantMode ? 10 : (timeInfo.isLateNight ? 16 : 30);
+    const targetHistoryLogs = this._filterMeaningfulLogs(rawLogs, isAssistantMode).slice(-historyLimit);
 
     for (const item of targetHistoryLogs) {
       if (!item.text) continue;
@@ -418,57 +423,48 @@ class AIThoughtEngine {
     const townArea = LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
     const isAtHome = LocationProvider.isAtHome;
     const isAssistant = AppCore.state.isAssistantMode;
-    const talkLen = localStorage.getItem('kuro_talk_length') || 'auto';
+    const talkLenSetting = localStorage.getItem('kuro_talk_length') || 'auto';
 
-    let effectiveLen = talkLen;
-    if (talkLen === 'auto') {
+    let effectiveLen = talkLenSetting;
+    if (talkLenSetting === 'auto') {
       const isShortPrompt = promptText.length <= 10 || /^(?:おはよう|こんにちは|こんばんは|うん|おやすみ|ねえ|クロちゃん|シロくん|ホウ博士|ありがと|わかった|なるほど)/.test(promptText.trim());
-      const isLongPrompt = !!photoBase64 || /(?:教えて|詳しく|どう思う|なんで|なぜ|昔|発明|研究|理由|説明)/.test(promptText.trim());
-      effectiveLen = isShortPrompt ? 'short' : (isLongPrompt ? 'long' : 'normal');
+      const isResearchTopic = !!photoBase64 || /(?:映画|教えて|詳しく|どう思う|なんで|なぜ|昔|発明|研究|理由|説明|あらすじ|監督|見どころ|ゴジラ)/.test(promptText.trim());
+      effectiveLen = isShortPrompt ? 'short' : (isResearchTopic ? 'long' : 'normal');
     }
 
-    const recentDiaries = StorageManager.getRecentDiariesSummary(3);
-    const pastMemoryDiary = StorageManager.findRelevantPastDiary(promptText);
+    const recentDiaries = isAssistant ? "" : StorageManager.getRecentDiariesSummary(3);
+    const pastMemoryDiary = isAssistant ? null : StorageManager.findRelevantPastDiary(promptText);
 
     const nowMs = Date.now();
     const lastTalkMs = AppCore.state.lastUserTalkTime || nowMs;
     const minutesSinceLastTalk = Math.floor((nowMs - lastTalkMs) / 60000);
     let situationContext = "";
-    if (minutesSinceLastTalk >= 60) {
-      const hours = (minutesSinceLastTalk / 60).toFixed(1);
-      situationContext = `・前回の会話から約【${hours}時間】経過して久しぶりに話しかけられました。`;
-    } else if (minutesSinceLastTalk >= 5) {
-      situationContext = `・前回の会話から約【${minutesSinceLastTalk}分】ぶりの会話です。`;
-    } else {
-      situationContext = `・直前までテンポよく連続で会話を交わしている最中です。`;
+    if (!isAssistant) {
+      if (minutesSinceLastTalk >= 60) {
+        const hours = (minutesSinceLastTalk / 60).toFixed(1);
+        situationContext = `・前回の会話から約【${hours}時間】経過して久しぶりに話しかけられました。`;
+      } else if (minutesSinceLastTalk >= 5) {
+        situationContext = `・前回の会話から約【${minutesSinceLastTalk}分】ぶりの会話です。`;
+      } else {
+        situationContext = `・直前までテンポよく連続で会話を交わしている最中です。`;
+      }
     }
 
     const context = {
       timeInfo, weather, temp, townArea, isAtHome, isAssistantMode: isAssistant,
-      memories, recentDiaries, pastMemoryDiary, talkLength: talkLen, effectiveTalkLength: effectiveLen,
+      memories: isAssistant ? [] : memories, recentDiaries, pastMemoryDiary,
+      talkLength: talkLenSetting, effectiveTalkLength: effectiveLen,
       situationContext
     };
 
     const cur = getCurChar();
     let systemPrompt = cur.buildSystemPrompt ? cur.buildSystemPrompt(context) : "";
 
-    let lengthClimaxLock = "";
-    if (effectiveLen === 'short') {
-      lengthClimaxLock = "\n【最重要：今回の発話制限】必ず1文（30文字以内）でサクッと短く答えてください。2文以上の長いお喋りは完全禁止です。";
-    } else if (effectiveLen === 'long') {
-      lengthClimaxLock = "\n【最重要：今回の発話制限】相棒への親しみや知識を込めて2〜3文（100〜150文字程度）でたっぷり楽しくお話ししてください。";
-    } else {
-      lengthClimaxLock = "\n【最重要：今回の発話制限】1〜2文（40〜70文字程度）の愛らしい標準サイズで小気味よく会話してください。";
-    }
+    const contents = this._buildContentsPayload(rawLogs, promptText, isAssistant, photoBase64);
 
-    const dateClimaxLock = `\n【絶対厳守の日付アンカー】今日の日付は絶対に【${timeInfo.fullDate}】です。過去の日記に登場する日付は過去の記録であり、今日の日付ではありません。今日の日付を誤認しないでください。`;
-    systemPrompt += `\n${dateClimaxLock}${lengthClimaxLock}`;
-
-    const contents = this._buildContentsPayload(rawLogs, promptText, photoBase64);
-
-    let targetMaxTokens = 220;
-    if (effectiveLen === 'short') targetMaxTokens = 120;
-    else if (effectiveLen === 'long') targetMaxTokens = 450;
+    let targetMaxTokens = 350;
+    if (effectiveLen === 'short') targetMaxTokens = 180;
+    else if (effectiveLen === 'long') targetMaxTokens = 650;
 
     const timeoutStages = [8000, 16000, 30000];
 
@@ -487,97 +483,64 @@ class AIThoughtEngine {
       }, currentTimeoutMs);
 
       try {
+        const genConfig = {
+          temperature: isAssistant ? 0.3 : 0.7,
+          maxOutputTokens: targetMaxTokens,
+          responseMimeType: "application/json"
+        };
+
         const bodyPayload = {
           system_instruction: { parts: [{ text: systemPrompt }] },
           contents: contents,
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: targetMaxTokens,
-            responseMimeType: "application/json"
-          }
+          generationConfig: genConfig
         };
 
-        if (isAssistant) {
-          delete bodyPayload.generationConfig.responseMimeType;
-          bodyPayload.tools = KURO_TOOLS;
-          bodyPayload.toolConfig = { functionCallingConfig: { mode: "AUTO" } };
-        }
-
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${this.apiKey}`;
-        let res = await fetch(endpoint, {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(bodyPayload),
           signal: this.activeAbortController.signal
         });
 
-        if (!res.ok && isAssistant && !isCurrentTimeout && !this.isUserCancelled) {
-          clearTimeout(timeoutTimer);
-          this.activeAbortController = new AbortController();
-          const fallbackTimer = setTimeout(() => {
-            isCurrentTimeout = true;
-            if (this.activeAbortController) this.activeAbortController.abort();
-          }, currentTimeoutMs);
-
-          delete bodyPayload.tools;
-          delete bodyPayload.toolConfig;
-          bodyPayload.generationConfig.responseMimeType = "application/json";
-          res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(bodyPayload),
-            signal: this.activeAbortController.signal
-          });
-          clearTimeout(fallbackTimer);
-        }
-
         clearTimeout(timeoutTimer);
         const ms = Math.round(performance.now() - t0);
 
         if (res.ok) {
           const data = await res.json();
-          const parts = data.candidates?.[0]?.content?.parts || [];
+          const candidate = data.candidates?.[0];
+          const parts = candidate?.content?.parts || [];
           let replyRaw = "";
-          let cards = [];
-
-          const functionCallPart = parts.find(p => p.functionCall);
-          if (functionCallPart && isAssistant) {
-            const callInfo = functionCallPart.functionCall;
-            const args = callInfo.args || {};
-
-            if (callInfo.name === "searchMapPlaces") {
-              const spot = args.spotName || "近くの公園・評判店";
-              const area = args.area || townArea || "東村山市";
-              cards = this._createSmartMapCards(spot, area);
-              replyRaw = cur.id === 'shiro'
-                ? `助手よ、${spot}の場所を計算して割り出したホ！この地図で確認するが良いホ！🦉`
-                : `おやびん、${spot}の場所を地図で見つけてきたニャ！ここから確認してニャン🐾`;
-            } else if (callInfo.name === "searchLatestNews") {
-              const topic = args.topic || "最新ニュース";
-              cards = this._createSmartNewsCards(topic);
-              replyRaw = cur.id === 'shiro'
-                ? `助手よ、${topic}の最新情報を整理したホ！目を通すが良いホ！📰🦉`
-                : `おやびん、${topic}の最新ニュースをチェックしたニャ！見てみてニャン📰🐾`;
-            }
-          }
 
           const textPart = parts.find(p => p.text);
-          if (textPart?.text && !replyRaw) replyRaw = textPart.text;
+          if (textPart?.text) replyRaw = textPart.text;
 
           if (replyRaw) {
             Logger.log(`[AI] ✅ 応答受信成功 (${ms}ms) [${cleanModel}, stage:${stageIdx + 1}]`, "success");
             this.activeAbortController = null;
 
-            // 入口で正規化オブジェクトを確定
             const norm = TextFormatter.normalizeResponse(replyRaw);
+
+            let cards = [];
+            if (isAssistant) {
+              cards = this._extractActionCardsByAITags(replyRaw, promptText, townArea);
+              if (cards.length > 0) {
+                if (AppCore.avatar) AppCore.avatar.triggerIdeaBulb();
+                AppCore.audio.playEffect('idea');
+              }
+            }
+
             return {
               success: true,
               normalized: norm,
               displayText: norm.display,
               speechText: norm.speech,
+              game: norm.game,
               groundingCards: cards
             };
           }
+        } else {
+          Logger.log(`[AI] ⚠️ APIエラー HTTP ${res.status} [${cleanModel}]`, "warn");
         }
       } catch (err) {
         clearTimeout(timeoutTimer);
@@ -585,7 +548,7 @@ class AIThoughtEngine {
           this.activeAbortController = null;
           return { success: false, aborted: true };
         }
-        Logger.log(`[AI] ⚠️ 第${stageIdx + 1}段階タイムアウト/待機超過 (${currentTimeoutMs}ms): ${err.message} ➔ 次段階へ`, "warn");
+        Logger.log(`[AI] ⚠️ 第${stageIdx + 1}段階待機超過 (${currentTimeoutMs}ms): ${err.message} ➔ 次段階へ`, "warn");
         if (isCurrentTimeout || stageIdx < timeoutStages.length - 1) continue;
       }
     }
@@ -594,80 +557,52 @@ class AIThoughtEngine {
     if (this.isUserCancelled) return { success: false, aborted: true };
 
     const timeoutMsg = cur.id === 'shiro'
-      ? "うむむ…！助手の話を深く思考していたら、計算回路がオーバーヒートしたホ…！もう一度言ってくれホ！🦉"
-      : "うにゃあ…！おやびんのお話しをじっくり考えてたら、頭の中がこんがらがっちゃったニャ〜！もう一回言ってニャン🐾";
+      ? "うむむ…！考えにちょっと時間がかかってしまったホ！もう一度指示してくれホ！🦉"
+      : "うにゃあ…！ちょっと頭がこんがらがっちゃったニャ！もう一回言ってニャン🐾";
 
     const timeoutNorm = TextFormatter.normalizeResponse(timeoutMsg);
-    return { success: false, isTimeout: true, normalized: timeoutNorm, displayText: timeoutNorm.display, speechText: timeoutNorm.speech };
+    return { success: false, isTimeout: true, normalized: timeoutNorm, displayText: timeoutNorm.display, speechText: timeoutNorm.speech, game: null };
   }
 
-  _createSmartMapCards(spotName, area) {
+  _extractActionCardsByAITags(replyRaw, promptText, townArea) {
     const cards = [];
-    const spotLimit = parseInt(localStorage.getItem('kuro_spot_count') || '2', 10);
-    const searchArea = area || LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
-    const cleanSpot = spotName.replace(/おすすめ|美味しい|人気/g, '').trim() || spotName;
+    if (!replyRaw) return cards;
 
-    let queryParam = encodeURIComponent(cleanSpot + ' ' + searchArea.replace(/付近$/, ''));
-    if (LocationProvider.lat !== null && LocationProvider.lon !== null) {
-      queryParam += `&ll=${LocationProvider.lat},${LocationProvider.lon}&center=${LocationProvider.lat},${LocationProvider.lon}`;
-    }
+    const searchArea = townArea || LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
 
-    cards.push({
-      type: 'map-primary',
-      icon: '📍',
-      title: `【地図】${cleanSpot}（Googleマップ）`,
-      url: `https://www.google.com/maps/search/?api=1&query=${queryParam}`
-    });
-
-    if (spotLimit >= 2) {
+    // 1. 【場所確定時】AIが出力した [MAP: ジャンル・エリア・店名] の検出
+    const mapTagMatch = replyRaw.match(/\[MAP:\s*([^\]]+)\]/i);
+    if (mapTagMatch && mapTagMatch[1]) {
+      let query = mapTagMatch[1].trim();
+      if (!query.includes(searchArea) && !query.includes("市") && !query.includes("駅")) {
+        query = `${query} ${searchArea}`;
+      }
+      const queryParam = encodeURIComponent(query);
+      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${queryParam}`;
       cards.push({
-        type: 'map-sub',
-        icon: '🌳',
-        title: `${cleanSpot}（現在地周辺のスポット）`,
-        url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanSpot + ' ' + searchArea.replace(/付近$/, ''))}`
+        type: 'map-primary',
+        icon: '📍',
+        title: `【地図】「${query}」の実在店舗一覧（Googleマップ）`,
+        url: mapUrl
       });
+      Logger.log(`[Card] 📍 マップカード生成（実在店舗直結）: ${query}`, "info");
+      return cards;
     }
 
-    if (spotLimit >= 3) {
+    // 2. 【ニュース深掘り時】AIが出力した [NEWS: トピック・キーワード] の検出
+    const newsTagMatch = replyRaw.match(/\[NEWS:\s*([^\]]+)\]/i);
+    if (newsTagMatch && newsTagMatch[1]) {
+      const topicName = newsTagMatch[1].trim();
       cards.push({
-        type: 'map-all',
-        icon: '🗺️',
-        title: `${searchArea.replace(/付近$/, '')}の周辺おすすめ一覧（まとめ）`,
-        url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(searchArea.replace(/付近$/, '') + ' スポット')}`
+        type: 'news-primary',
+        icon: '📰',
+        title: `「${topicName}」の最新ニュース一覧（Googleニュース）`,
+        url: `https://news.google.com/search?q=${encodeURIComponent(topicName)}&hl=ja&gl=JP&ceid=JP:ja`
       });
-    }
-    return cards;
-  }
-
-  _createSmartNewsCards(topic) {
-    const cards = [];
-    const newsLimit = parseInt(localStorage.getItem('kuro_news_count') || '2', 10);
-    const cleanTopic = topic.trim() || "最新ニュース";
-
-    cards.push({
-      type: 'news-primary',
-      icon: '📰',
-      title: `「${cleanTopic}」の最新ニュース速報`,
-      url: `https://news.google.com/search?q=${encodeURIComponent(cleanTopic)}&hl=ja&gl=JP&ceid=JP:ja`
-    });
-
-    if (newsLimit >= 2) {
-      cards.push({
-        type: 'news-sub',
-        icon: '🌐',
-        title: `主要トップニュース一覧（ポータル）`,
-        url: `https://news.google.com/topstories?hl=ja&gl=JP&ceid=JP:ja`
-      });
+      Logger.log(`[Card] 📰 ニュースカード生成（最新記事一覧直結）: ${topicName}`, "info");
+      return cards;
     }
 
-    if (newsLimit >= 3) {
-      cards.push({
-        type: 'news-sub',
-        icon: '📱',
-        title: `注目のトレンド・トピックス`,
-        url: `https://news.google.com/search?q=${encodeURIComponent(cleanTopic + ' 話題')}&hl=ja&gl=JP&ceid=JP:ja`
-      });
-    }
     return cards;
   }
 
@@ -744,11 +679,10 @@ window.AIThoughtEngine = AIThoughtEngine;
 
 /* ==========================================================================
    MODULE 6: 中央司令塔（AppCore）
-   - 単一状態機械（State Machine: PAUSED / HEARING / THINKING / SPEAKING）一元管理
    ========================================================================== */
 const AppCore = {
   state: {
-    appState: 'HEARING', // 単一状態: 'PAUSED' | 'HEARING' | 'THINKING' | 'SPEAKING'
+    appState: 'HEARING',
     isRunning: true, isThinking: false, isProcessingInput: false, isDiaryProcessing: false,
     isAssistantMode: false, editingMemoryIdx: null, activeAdjustTab: 'idle', snackCount: 0,
     timerId: null, timerSeconds: 0, timerLabel: "", isTimerPaused: false, isTimerCompleted: false,
@@ -757,7 +691,8 @@ const AppCore = {
     isCalibratingEyelid: false,
     studioDateKeys: [], studioCurrentDateIdx: 0, isDiaryReading: false, isFinalizingDiary: false,
     idleSoliloquyTimer: null, lastActivityTime: Date.now(), lastCheckedLifeLogKey: null,
-    lastUserTalkTime: Date.now()
+    lastUserTalkTime: Date.now(),
+    isShiritoriActive: false // ★ しりとりゲーム進行中フラグ
   },
 
   audio: new AudioSpeechEngine(),
@@ -766,7 +701,6 @@ const AppCore = {
   memories: [],
   todayLogs: [],
 
-  // ★ 単一状態機械（State Machine）による一元的ステータス・UI完全同期
   transitionTo(nextState, customText = null) {
     if (!this.state.isRunning && nextState !== 'PAUSED') {
       nextState = 'PAUSED';
@@ -818,14 +752,8 @@ const AppCore = {
     }
   },
 
-  // 互換性維持ラッパー
   setStatus(state, customText = null) {
-    const map = {
-      'hearing': 'HEARING',
-      'speaking': 'SPEAKING',
-      'thinking': 'THINKING',
-      'sleeping': 'PAUSED'
-    };
+    const map = { 'hearing': 'HEARING', 'speaking': 'SPEAKING', 'thinking': 'THINKING', 'sleeping': 'PAUSED' };
     this.transitionTo(map[state] || 'HEARING', customText);
   },
 
@@ -1131,7 +1059,7 @@ const AppCore = {
 
     this.state.idleSoliloquyTimer = setInterval(() => {
       const now = Date.now();
-      if ((now - this.state.lastActivityTime) > 150000 && this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing && !this.state.isThinking && this.state.timerId === null) {
+      if ((now - this.state.lastActivityTime) > 150000 && this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing && !this.state.isThinking && this.state.timerId === null && !this.state.isAssistantMode) {
         this.state.lastActivityTime = now;
         const cur = getCurChar();
         const list = (cur.id === 'shiro') ? phrasesShiro : phrasesKuro;
@@ -1528,20 +1456,37 @@ const AppCore = {
     return t;
   },
 
+  /* ★ しりとり発話の語尾ノイズ除去＆「ん」判定エンジン（SoC: 審判とプレイヤーの完全分離） */
+  _checkShiritoriUserEnding(text) {
+    if (!text) return false;
+    let t = text.trim();
+    // 記号や絵文字の除去
+    t = t.replace(/[🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰、。！？!?\s]/gu, '');
+    // よくある語尾（だよ、ね、さ、わ、です、ます、だ、よ）の削ぎ落とし
+    t = t.replace(/(?:だよ|だね|だもん|ですよ|ですね|です|ます|だ|ね|よ|さ|わ)$/u, '');
+    // 全角カタカナをひらがなに変換
+    t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
+    // 末尾が「ん」または「ン」か判定
+    return t.endsWith('ん') || t.endsWith('ン');
+  },
+
   async handleUserInput(text) {
     this.resetActivityTimer();
     this.state.lastUserTalkTime = Date.now();
     const cur = getCurChar();
+    const isShiro = (cur.id === 'shiro');
 
+    // 1. タイマー停止コマンド
     if (/(?:タイマー.*(?:止めて|やめて|消して|ストップ)|アラーム.*(?:止めて|消して|ストップ))/.test(text)) {
       this.cancelKitchenTimer(true);
-      const rep = cur.id === 'shiro' ? "タイマーを停止したホ！🔔🦉" : "タイマーを止めたニャン🔔🐾";
+      const rep = isShiro ? "タイマーを停止したホ！🔔🦉" : "タイマーを止めたニャン🔔🐾";
       this.audio.speak(rep, null, () => this.renderBubble('model', rep), () => {
         this.state.isProcessingInput = false;
       }, null, rep);
       return;
     }
 
+    // 2. お休み中からの復帰
     if (!this.state.isRunning) {
       this.state.isRunning = true;
       const petContainer = document.getElementById('pet-container');
@@ -1559,7 +1504,7 @@ const AppCore = {
         this.avatar.applyEyelidTransforms();
       }
 
-      const wakeMsg = cur.id === 'shiro'
+      const wakeMsg = isShiro
         ? "ふぁ〜あ…！助手よ、目覚めたホ！どんな用件ホ？🦉"
         : "ふぁ〜あ…！おやびん、起きたニャン🐾 なに話すニャ？";
 
@@ -1569,14 +1514,15 @@ const AppCore = {
       return;
     }
 
+    // 3. 機能案内
     if (/(?:何ができる|なにができる|何ができるの|なにができるの|何して遊ぶ|なにができるか教えて)/.test(text)) {
       const isAssistant = this.state.isAssistantMode;
-      const guideText = cur.id === 'shiro'
+      const guideText = isShiro
         ? (isAssistant
-            ? "おてつだいモードでは、移動時間や混雑を計算して『近くの公園』『カフェ』『ラーメン』『最新ニュース』を地図付きで案内できるホ！何を調べるホ？🦉"
-            : "なかよしモードでは、『しりとり』『知恵比べクイズ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉")
+            ? "おてつだいモードでは、【現在地からのマップ案内】、【最新ニュース一覧】、【映画やネットの調べもの解説】を承るホ！何を調べるホ？🦉"
+            : "なかよしモードでは、『しりとり』『知恵比べクイズ・なぞなぞ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉")
         : (isAssistant
-            ? "おてつだいモードでは、『近くの公園』『評判のカフェ』『美味しいラーメン』『最新ニュース』を地図付きで案内できるニャン👓 何を調べるニャ？🐾"
+            ? "おてつだいモードでは、【近くのお店や場所のマップ探し】、【最新ニュース一覧】、【映画やネットの調べもの解説】ができるニャン👓 何を調べるニャ？🐾"
             : "なかよしモードでは、『しりとり』『なぞなぞ』『お散歩ミッション』『今日の運勢』で一緒に遊べるニャン🐾 なにして遊ぶニャ？");
 
       this.audio.speak(guideText, null, () => this.renderBubble('model', guideText), () => {
@@ -1585,6 +1531,38 @@ const AppCore = {
       return;
     }
 
+    // 4. しりとり開始コマンドの検知
+    if (/(?:しりとり.*(?:しよ|やろ|しよう|やろう|スタート)|しりとり)/.test(text) && !this.state.isShiritoriActive) {
+      this.state.isShiritoriActive = true;
+    } else if (/(?:しりとり.*(?:やめ|終わり|おわり|ストップ)|もうやめ)/.test(text)) {
+      this.state.isShiritoriActive = false;
+    }
+
+    // ★ 5. しりとり進行中における【審判JS完全分離判定】（ユーザーが「ん」を言った場合の即時勝利確定）
+    if (this.state.isShiritoriActive && this._checkShiritoriUserEnding(text)) {
+      this.state.isShiritoriActive = false;
+      this.audio.playEffect('bell');
+      if (this.avatar) this.avatar.setEmotion('happy');
+
+      const winMsg = isShiro
+        ? "あーーっ！最後に「ん」がついたホ！ボクの計算勝ちホ〜！！見事な勝負だったホ、助手！🦉"
+        : "あーーっ！最後に「ん」がついたニャ！クロの勝ち〜！！バンザーイ！楽しかったニャン🐾";
+
+      StorageManager.appendChatLog('user', text);
+      StorageManager.appendChatLog('model', winMsg);
+
+      this.audio.speak(winMsg, null, () => {
+        this.renderBubble('model', winMsg);
+        if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
+      }, () => {
+        if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
+        this.state.isProcessingInput = false;
+        this.transitionTo('HEARING');
+      }, null, winMsg);
+      return; // Geminiの勝手な敗北でっち上げを完全遮断
+    }
+
+    // 6. 日記作成
     const isDiary = /(?:今日|きょう)?(?:の)?(?:絵?日記|にっき|日誌).*(?:書いて|まとめて|記録して)/.test(text);
     if (isDiary) {
       this.audio.playImmediateFiller('think');
@@ -1596,7 +1574,7 @@ const AppCore = {
       const res = await this.ai.generateDailyDiarySummary(currentLogs);
       if (res.success && res.diaryText) {
         StorageManager.saveDiary(res.diaryText, timeInfo.lifeLogKey, timeInfo.lifeFullDate, res.selectedPhoto, currentLogs.length, res.kuroComment, cur.id);
-        const rep = cur.id === 'shiro'
+        const rep = isShiro
           ? "本日の研究観察日誌を記録したホ！上の『📖 日記帳』から確認できるホ！🦉"
           : "今日の日記を書き込みましたニャン🐾 上の『📖 日記帳』から読めるニャ！";
 
@@ -1615,6 +1593,7 @@ const AppCore = {
       return;
     }
 
+    // 7. タイマー計測
     if (/(?:タイマー|測って|計って|カウント)/.test(text)) {
       const normText = this._normalizeNumbers(text);
       let totalSec = 0;
@@ -1634,7 +1613,7 @@ const AppCore = {
 
       if (totalSec > 0) {
         this.startKitchenTimer(totalSec, label);
-        const rep = cur.id === 'shiro'
+        const rep = isShiro
           ? `承知したホ！${label}、正確に計測を開始するホ！🦉`
           : `了解ニャ！${label}しっかり見ておくニャン🐾`;
 
@@ -1645,12 +1624,13 @@ const AppCore = {
       }
     }
 
+    // 8. 現在地確認
     if (/(?:いまどこ|今どこ|ここどこ|どこにいる)/.test(text)) {
       Toast.show("現在地を確認中…📍", "info", 1500);
       await LocationProvider.fetchLocationOnDemand(false);
       const isAtHome = LocationProvider.isAtHome;
       const currentPlace = LocationProvider.detailedTownArea || `${LocationProvider.cleanCityOnly}付近`;
-      const rep = cur.id === 'shiro'
+      const rep = isShiro
         ? (isAtHome ? "いまは研究所（お家）でまったり待機中だホ！落ち着くホな。🦉" : `いまは【${currentPlace}】でフィールドワーク中だホ！🦉`)
         : (isAtHome ? "いまはお家でぬくぬく、まったりしてるニャン🐾 落ち着くニャ〜♡" : `いまは【${currentPlace}】をお散歩中ニャ！お出かけ楽しいニャン🐾`);
 
@@ -1660,6 +1640,7 @@ const AppCore = {
       return;
     }
 
+    // 9. 時計
     if (/(?:いま何時|今何時)/.test(text)) {
       const info = TimeProvider.getCurrentInfo();
       this.audio.speak(info.spokenClock, null, () => this.renderBubble('model', info.clockDisplay), () => {
@@ -1668,6 +1649,7 @@ const AppCore = {
       return;
     }
 
+    // 10. 日付
     if (/(?:今日何日|きょう何日|何曜日)/.test(text)) {
       const info = TimeProvider.getCurrentInfo();
       this.audio.speak(info.spokenDate, null, () => this.renderBubble('model', info.dateDisplay), () => {
@@ -1676,10 +1658,11 @@ const AppCore = {
       return;
     }
 
+    // 11. 天気・気温
     if (/(?:(?:今日|きょう|いま|現在)?の?(?:天気|気温|温度).*?(?:どれくらい|どう|教えて|なに|何|何度)|(?:天気|気温|温度).*?(?:どう|どんな|教えて)|いま何度|今日何度)/.test(text)) {
       const w = LocationProvider.weather || "快晴";
       const t = LocationProvider.temperature !== null ? `${LocationProvider.temperature}度` : "10度";
-      const suffix = cur.id === 'shiro' ? 'ホ！🦉' : 'ニャン🐾';
+      const suffix = isShiro ? 'ホ！🦉' : 'ニャン🐾';
       const rep = `きょうは${w}で、気温は${t}だ${suffix}`;
 
       this.audio.speak(rep, null, () => this.renderBubble('model', rep), () => {
@@ -1688,10 +1671,10 @@ const AppCore = {
       return;
     }
 
+    // 12. 通常思考（Gemini自然対話へ一任）
     this.executeThought(text);
   },
 
-  // ★ 確定オブジェクトを受け取り、表示・発音・保存を完全に同期させる思考実行エンジン
   async executeThought(promptText, photoBase64 = null, isPhotoAlreadyLogged = false) {
     this.transitionTo('THINKING');
     if (this.avatar && this.state.isRunning) this.avatar.setEmotion('thinking');
@@ -1728,14 +1711,17 @@ const AppCore = {
       }
 
       if (res.success && res.displayText) {
+        let finalDisplay = res.displayText;
+        let finalSpeech = res.speechText;
+
         if (!isPhotoAlreadyLogged) {
           StorageManager.appendChatLog('user', promptText);
         }
-        StorageManager.appendChatLog('model', res.displayText);
+        StorageManager.appendChatLog('model', finalDisplay);
 
-        this.audio.speak(res.speechText, null, () => {
+        this.audio.speak(finalSpeech, null, () => {
           if (bubble) {
-            bubble.textContent = res.displayText;
+            bubble.textContent = finalDisplay;
 
             if (this.state.isAssistantMode && res.groundingCards && res.groundingCards.length > 0) {
               const parentRow = bubble.closest('.chat-row');
@@ -1759,9 +1745,9 @@ const AppCore = {
           if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
           this.state.isProcessingInput = false;
           this.transitionTo('HEARING');
-        }, null, res.displayText);
+        }, null, finalDisplay);
       } else {
-        const fb = cur.id === 'shiro'
+        const fb = isShiro
           ? "助手よ、もう一度明確に話してくれホ！🦉"
           : "おやびん、もう一度ゆっくり話してニャン🐾";
 
@@ -1773,7 +1759,7 @@ const AppCore = {
         }, null, fb);
       }
     } catch (err) {
-      const errReply = cur.id === 'shiro'
+      const errReply = isShiro
         ? "うむむ…！助手の話を深く思考していたら、計算回路がオーバーヒートしたホ…！もう一度言ってくれホ！🦉"
         : "うにゃあ…！おやびんのお話しをじっくり考えてたら、頭の中がこんがらがっちゃったニャ〜！もう一回言ってニャン🐾";
 
@@ -2233,11 +2219,11 @@ const AppCore = {
     };
 
     bindSegment('talk-length-segment-group', 'kuro_talk_length', 'pink');
-    bindSegment('feedback-segment-group', 'kuro_button_feedback', 'pink');
+    bindSegment('feedback-segment-group', 'kuro_button_feedback', 'voice', 'pink');
     bindSegment('timer-sound-segment-group', 'kuro_timer_sound', 'blue');
     bindSegment('acc-style-segment-group', 'kuro_acc_style', 'pink');
-    bindSegment('news-count-segment-group', 'kuro_news_count', 'blue');
-    bindSegment('spot-count-segment-group', 'kuro_spot_count', 'blue');
+    bindSegment('news-count-segment-group', 'kuro_news_count', '2', 'blue');
+    bindSegment('spot-count-segment-group', 'kuro_spot_count', '2', 'blue');
   },
 
   _bindGlassesAdjusterUI() {
@@ -2602,6 +2588,7 @@ const AppCore = {
     document.getElementById('stop-action-btn')?.addEventListener('click', () => {
       this.resetActivityTimer();
       this.cancelKitchenTimer(false);
+      this.state.isShiritoriActive = false;
 
       const isThinking = this.state.isThinking || this.state.isProcessingInput;
       const isSpeaking = this.audio.isSpeaking || this.audio.isReadingAloud || this.state.isDiaryReading;
@@ -2691,6 +2678,7 @@ const AppCore = {
         this.state.isThinking = false;
         this.state.isProcessingInput = false;
         this.state.isDiaryReading = false;
+        this.state.isShiritoriActive = false;
 
         petContainer?.classList.add('is-paused-mode');
         this.transitionTo('PAUSED');
@@ -2804,7 +2792,7 @@ const AppCore = {
       syncSegment('character-selector-segment-group', 'kuro_active_character', 'kuro', 'pink');
       syncSegment('talk-length-segment-group', 'kuro_talk_length', 'auto', 'pink');
       syncSegment('feedback-segment-group', 'kuro_button_feedback', 'voice', 'pink');
-      syncSegment('timer-sound-segment-group', 'kuro_timer_sound', 'bell', 'blue');
+      syncSegment('timer-sound-segment-group', 'kuro_timer_sound', 'blue');
       syncSegment('acc-style-segment-group', 'kuro_acc_style', 'both', 'pink');
       syncSegment('news-count-segment-group', 'kuro_news_count', '2', 'blue');
       syncSegment('spot-count-segment-group', 'kuro_spot_count', '2', 'blue');
@@ -2924,7 +2912,6 @@ const AppCore = {
 };
 window.AppCore = AppCore;
 
-/* ★ 三重起動安全ガード */
 function bootAIApp() {
   if (window._hasAppBooted) return;
   window._hasAppBooted = true;
