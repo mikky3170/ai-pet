@@ -1,17 +1,21 @@
-// [稼働Ver 作業版 Rev.12] キーファクトリ一元化・キャラクター完全独立バックアップ・安全マージ復元・partnerComment汎用併記
+// [稼働Ver 作業版 Rev.20] 完全無料枠完全対応・外部検索ツール非依存・PCローカルTTS待機8.5s拡大・制御タグ完全サニタイズ・表示文ひらがな重複行物理除去・キーファクトリ一元化・キャラクター完全独立バックアップ・全文カタカナ化自動平仮名防護
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
+   - 【完全無料枠・高安定化】外部課金必須の検索ツールを完全撤廃し、429エラーを根本根絶
    - 【キャラクター完全分離】クロちゃん🐾 ⇔ シロくん（ホウ博士）🦉 の安全動的取得
+   - 【マイクエラー安全バックオフ】not-allowed / network 等のエラー発生時に即時連打を抑制し安全待機
    - 【キーファクトリ一元化】StorageManager内部で各キャラのストレージキーを純粋関数で一意生成しモグラ叩きを完全根絶
    - 【完全独立バックアップ】現在アクティブなペットのデータのみを厳密抽出し、他キャラの写真・ログ混入を100%防止
    - 【安全マージ復元】バックアップ読み込み時に当該キャラクターの領域のみを更新し、他キャラのデータや最新会話ログを安全保護
    - 【応答オブジェクト入口正規化】TextFormatter.normalizeResponse により、Geminiの出力を即座に { display, speech } へ確定
+   - 【表示文ひらがな重複行物理除去】display側に混入した改行後のひらがな単独行やルビ括弧を物理サニタイズ
+   - 【全文カタカナ暴走完全防護】AIがspeech全文をカタカナで返した場合に自然なひらがな音声へ自動正規化
+   - 【制御タグ完全サニタイズ】[MAP:...], [NEWS:...] 等のAIアクションタグを表示文・発話文から物理除去
    - 【自声エコー完全根絶】表示用漢字テキストと読み用ひらがなテキストを二重登録し、Web Speech APIの認識ゆれを物理遮断
    - 【状態通知の純化】AudioSpeechEngineから散発的なDOM直接操作を全廃し、イベント駆動でAppCoreへ通知
-   - 【映画名・固有名詞読み上げ強化】ゴジラ-0（マイナスゼロ）、ゴジラ-1.0等の表記・音声認識ゆれを100%安定発音化
    - 【直近写真継続対話エンジン】撮影後30分以内の写真キャッシュ管理、写真に関する話題（何色、どこ、これ等）のインテリジェント判定
-   - 【ローカルVOICEVOX安定化】待機タイムアウトを5.5秒に設定しTailscale/PC直結の完走率最大化
+   - 【ローカルVOICEVOX安定化】待機タイムアウトを8.5秒に設定し長文読み上げおよびTailscale/PC直結の完走率最大化
    - Gemini連携モデル完全固定（gemini-3.5-flash-lite / gemini-flash-lite-latest）
    ========================================================================== */
 
@@ -22,12 +26,13 @@ const TextFormatter = {
     if (!rawText) {
       const cur = getCurChar();
       const ending = cur.id === 'shiro' ? 'ホ！' : 'ニャン🐾';
-      return { display: `……${ending}`, speech: "……" };
+      return { display: `……${ending}`, speech: "……", game: null };
     }
 
     let t = typeof rawText === 'string' ? rawText.trim() : String(rawText);
     let display = "";
     let speech = "";
+    let game = null;
 
     // JSON形式（```json ... ``` または 生JSON）のパース試行
     if (t.includes('"display"') || t.startsWith('{')) {
@@ -37,6 +42,7 @@ const TextFormatter = {
         if (parsed) {
           if (parsed.display) display = String(parsed.display).trim();
           if (parsed.speech) speech = String(parsed.speech).trim();
+          if (parsed.game && typeof parsed.game === 'object') game = parsed.game;
         }
       } catch (e) {
         const matchDisplay = t.match(/"display"\s*:\s*"([^"]+)"/);
@@ -54,7 +60,7 @@ const TextFormatter = {
       speech = display;
     }
 
-    // 表示用の整形
+    // 表示用の整形（改行ひらがな重複の物理サニタイズを含む）
     display = this.formatDisplayText(display);
 
     // キャラクターごとの末尾アイコン付与
@@ -64,7 +70,7 @@ const TextFormatter = {
     // 読み用の整形
     speech = this.formatSpeechText(speech);
 
-    return { display, speech };
+    return { display, speech, game };
   },
 
   // 画面表示用テキストの整形
@@ -84,13 +90,37 @@ const TextFormatter = {
       }
     }
 
+    // AI制御アクションタグ [MAP: ...], [NEWS: ...], [SEARCH: ...] のサニタイズ
+    t = t.replace(/\[(?:MAP|NEWS|SEARCH)\s*:[^\]]+\]/gi, '').trim();
+
     // 1. 『タイトル（よみ）』 ➔ 『タイトル』
     t = t.replace(/([『「【《〈][^『「【《〈）)]+)[（(][^）)]+[）)]([』」】》〉])/gu, '$1$2');
     // 2. 『タイトル』（よみ） ➔ 『タイトル』 / 表記（よみ） ➔ 表記
     t = t.replace(/[（(][^）)]+[）)]/gu, '').trim();
+
     // 3. 改行やエスケープ記号のサニタイズ
     t = t.replace(/\\n/g, '\n').replace(/\\"/g, '"');
-    return t;
+
+    // ★ 表示文における「改行されたひらがな単独行（読みの誤混入）」の物理サニタイズ
+    // 行単位でチェックし、直前に漢字混じりの本文が存在するにもかかわらず、
+    // 改行後に純粋なひらがな（記号含む）のみで構成された行が存在する場合は読みの漏れとして除去
+    const lines = t.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length > 1) {
+      const filteredLines = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        // 2行目以降で、漢字を一切含まず、ひらがな文字が主体で長さが8文字以上の読み漏れ行を検出
+        const hasKanji = /[\u4e00-\u9faf]/.test(line);
+        const isPureHira = /^[\u3041-\u3096\s、。！？!?ー・]+$/.test(line);
+        if (i > 0 && !hasKanji && isPureHira && line.length >= 8) {
+          continue; // 読み上げ用の重複平仮名行として表示から除外
+        }
+        filteredLines.push(line);
+      }
+      t = filteredLines.join('\n');
+    }
+
+    return t.trim();
   },
 
   // VOICEVOX読み上げ用テキストの抽出・整形
@@ -110,11 +140,19 @@ const TextFormatter = {
       }
     }
 
-    // 映画名・固有名詞の特殊発音正規化
-    t = t.replace(/ゴジラ\s*[-−―ー—]?\s*(?:0(?:\.0)?|ゼロ|ぜろ)/gui, 'ゴジラマイナスゼロ');
-    t = t.replace(/ゴジラ\s*[-−―ー—]?\s*(?:1(?:\.0)?|ワン|わん)/gui, 'ゴジラマイナスワン');
-    t = t.replace(/ゴジラ\s*マイナス\s*(?:0|ゼロ|ぜろ)/gui, 'ゴジラマイナスゼロ');
-    t = t.replace(/ゴジラ\s*マイナス\s*(?:1|ワン|わん)/gui, 'ゴジラマイナスワン');
+    // AI制御アクションタグ [MAP: ...], [NEWS: ...], [SEARCH: ...] のサニタイズ
+    t = t.replace(/\[(?:MAP|NEWS|SEARCH)\s*:[^\]]+\]/gi, '').trim();
+
+    // ★ 全文カタカナ化暴走の安全ガード：
+    // カタカナ文字が過半数を占め、ひらがなが極端に少ない場合、VOICEVOXの自然なイントネーションを保護するためひらがな化
+    const kanaMatch = t.match(/[\u30a1-\u30f6]/g);
+    const hiraMatch = t.match(/[\u3041-\u3096]/g);
+    const kanaCount = kanaMatch ? kanaMatch.length : 0;
+    const hiraCount = hiraMatch ? hiraMatch.length : 0;
+
+    if (kanaCount >= 8 && hiraCount <= 2) {
+      t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
+    }
 
     // ルビ・括弧解析フォールバック
     t = t.replace(/[『「【《〈][^『「【《〈）)]+[（(]([ぁ-んァ-ヶー\s・\d]+)[）)][』」】》〉]/gu, ' $1 ');
@@ -123,6 +161,14 @@ const TextFormatter = {
     t = t.replace(/[『』「」【】《》〈〉]/gu, ' ');
     t = t.replace(/\\n/g, ' ').replace(/\\"/g, '');
     return t.replace(/\s+/g, ' ').trim();
+  },
+
+  toHiraganaOnly(text) {
+    if (!text) return "";
+    let t = String(text).trim();
+    t = t.replace(/[🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰]/gu, '').replace(/[、。！？!?\s]/gu, '');
+    t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
+    return t;
   }
 };
 window.TextFormatter = TextFormatter;
@@ -182,38 +228,6 @@ const FIXED_LITE_MODELS = Object.freeze([
   "gemini-flash-lite-latest"   // 第2優先（タイムアウト時バックアップ）
 ]);
 window.FIXED_LITE_MODELS = FIXED_LITE_MODELS;
-
-/* ★ 正式なFunction Calling定義 */
-const KURO_TOOLS = [
-  {
-    functionDeclarations: [
-      {
-        name: "searchMapPlaces",
-        description: "ユーザーが『探して』『どこ？』『案内して』とお散歩スポット、公園、カフェ、飲食店（ラーメン等）の具体的な場所や地図を求めた時のみ実行してください。単なる料理の質問や雑談では絶対に呼び出さないでください。",
-        parameters: {
-          type: "OBJECT",
-          properties: {
-            spotName: { type: "STRING", description: "検索する店名・施設・ジャンル（例: 近くの公園, カフェ, 炭火ホルモン 丸川, ラーメン）" },
-            area: { type: "STRING", description: "検索するエリア（例: 東京都東村山市, 現在地周辺）" }
-          },
-          required: ["spotName"]
-        }
-      },
-      {
-        name: "searchLatestNews",
-        description: "ユーザーが『ニュース教えて』『速報見せて』『ニュース記事』と最新の時事ニュースを求めた時のみ実行してください。歴史上の出来事や一般的な解説質問では呼び出さないでください。",
-        parameters: {
-          type: "OBJECT",
-          properties: {
-            topic: { type: "STRING", description: "検索キーワード（例: 大谷翔平 最新ニュース, 東村山市）" }
-          },
-          required: ["topic"]
-        }
-      }
-    ]
-  }
-];
-window.KURO_TOOLS = KURO_TOOLS;
 
 /* ==========================================================================
    MODULE 0: 診断ロガー ＆ トースト通知
@@ -351,7 +365,6 @@ const TimeProvider = {
     return `${parts[0]}年${parts[1]}月${parts[2]}日 (${dayNames[dt.getDay()]})`;
   },
 
-  // ★ キーファクトリと連動した安全な日付キー全走査
   getAllActiveDateKeys() {
     const dateSet = new Set();
     const cur = this.getCurrentInfo();
@@ -422,7 +435,7 @@ class AudioSpeechEngine {
     this.isReadingAloud = false;
     this.readingAbortController = null;
 
-    // 状態コールバック（DOM直接操作ではなくイベント通知）
+    // 状態コールバック
     this.onSpeechStart = null;
     this.onSpeechEnd = null;
     this.onSpeechFinal = null;
@@ -592,13 +605,6 @@ class AudioSpeechEngine {
     const cur = getCurChar();
     let t = cur.correctSpeechInput ? cur.correctSpeechInput(text) : text;
 
-    // 音声認識の一般的な誤変換ゆれ補正
-    t = t.replace(/(?:マネスク|まねすく|まねす)/gu, 'マイナス');
-    t = t.replace(/ゴジラ\s*[-−―ー—]?\s*(?:0(?:\.0)?|ゼロ|ぜろ)/gui, 'ゴジラ-0');
-    t = t.replace(/ゴジラ\s*[-−―ー—]?\s*(?:1(?:\.0)?|ワン|わん)/gui, 'ゴジラ-1.0');
-    t = t.replace(/ゴジラ\s*マイナス\s*(?:0|ゼロ|ぜろ)/gui, 'ゴジラ-0');
-    t = t.replace(/ゴジラ\s*マイナス\s*(?:1|ワン|わん)/gui, 'ゴジラ-1.0');
-
     const customDict = StorageManager.loadCustomDictionary();
     if (Array.isArray(customDict) && customDict.length > 0) {
       customDict.forEach(item => {
@@ -618,6 +624,7 @@ class AudioSpeechEngine {
   _convertAllNumbersToKana(text) {
     if (!text) return "";
     let t = text.replace(/[０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0));
+
     t = t.replace(/余([はがものにもと])/g, 'よ$1').replace(/余/g, 'よ');
 
     const d = ['', 'いち', 'に', 'さん', 'よん', 'ご', 'ろく', 'なな', 'はち', 'きゅう'];
@@ -698,13 +705,13 @@ class AudioSpeechEngine {
         localBaseUrl = 'http://localhost:50021';
       }
 
-      // ローカル直結待機時間を 5.5秒に設定し完走率を最大化
+      // ★ PCローカル直結待機時間を 8.5秒 に拡大
       if (localBaseUrl) {
         const localAbortCtrl = new AbortController();
-        const localTimeoutId = setTimeout(() => localAbortCtrl.abort(), 5500);
+        const localTimeoutId = setTimeout(() => localAbortCtrl.abort(), 8500);
 
         try {
-          Logger.log(`[TTS] ⚡ PCローカル直結試行 (${localBaseUrl}, 話者:${speakerId}, 待機:5.5s): 「${text.substring(0, 16)}…」`, "info");
+          Logger.log(`[TTS] ⚡ PCローカル直結試行 (${localBaseUrl}, 話者:${speakerId}, 待機:8.5s): 「${text.substring(0, 16)}…」`, "info");
 
           const qUrl = `${localBaseUrl}/audio_query?text=${encodeURIComponent(text)}&speaker=${speakerId}`;
           const qRes = await fetch(qUrl, {
@@ -811,7 +818,6 @@ class AudioSpeechEngine {
     return this.ttsRequestChain;
   }
 
-  // ★ 表示用テキストと発音用テキストの双方を照合する二重防護エコーキャンセラ
   _isSelfEcho(text) {
     if (!text) return true;
     const cleanInput = text.trim();
@@ -842,7 +848,6 @@ class AudioSpeechEngine {
     return false;
   }
 
-  // ★ 音声発話（表示テキスト displayTextOverride と発音テキスト speechText を安全に処理）
   async speak(text, speakerIdOverride = null, onStart = null, onEnd = null, cooldownOverride = null, displayTextOverride = null) {
     this.isSpeechProducing = true;
     this.stopSpeaking();
@@ -858,7 +863,7 @@ class AudioSpeechEngine {
     clean = clean.replace(/https?:\/\/[^\s]+/gi, '');
     clean = this._convertAllNumbersToKana(clean).replace(/<[^>]*>/g, '').replace(/[*#_~`🐾🐱✨❤️💖🎀🧠⚡🩺💭🎵🍜🥟📍📰🗺️⭐💥📒📖🌐🔷🔴🌤️🛍️💡🐟📷🏠🔮🦉🌰]/gu, '').trim();
 
-    // ★ 表示用テキスト（漢字混じり）と発音用テキスト（ひらがな化）の双方を自声エコー防止リストに登録
+    // 表示用と発音用の双方をエコーキャンセラに登録
     const dispClean = displayTextOverride ? TextFormatter.formatDisplayText(displayTextOverride) : TextFormatter.formatDisplayText(text || '');
     if (dispClean) this.recentSpokenTexts.unshift(dispClean);
     if (clean) this.recentSpokenTexts.unshift(clean);
@@ -1073,13 +1078,19 @@ class AudioSpeechEngine {
     };
 
     this.recognition.onerror = (e) => {
-      this.isStarting = false; this.lastMicErrorTime = Date.now();
+      this.isStarting = false;
+      this.lastMicErrorTime = Date.now();
       Logger.log(`[Mic] エラー: ${e.error}`, "warn");
-      if (e.error === 'not-allowed') this.isListening = false;
+
+      // not-allowed / network 等のエラー時は連続再起動を防止するため即時停止
+      if (e.error === 'not-allowed' || e.error === 'network') {
+        this.isListening = false;
+      }
     };
 
     this.recognition.onend = () => {
-      this.isListening = false; this.isStarting = false;
+      this.isListening = false;
+      this.isStarting = false;
       if (this.onListeningStatus) this.onListeningStatus(false);
 
       const isRunning = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
@@ -1087,12 +1098,16 @@ class AudioSpeechEngine {
       if (!isRunning || this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || isInputLocked) return;
 
       if (this.restartTimer) clearTimeout(this.restartTimer);
+
+      const timeSinceLastError = Date.now() - this.lastMicErrorTime;
+      const restartDelay = (timeSinceLastError < 3000) ? 1500 : 350;
+
       this.restartTimer = setTimeout(() => {
         const canRestart = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
         if (canRestart && !this.isSpeechProducing && !this.isSpeaking && !this.isListening) {
           this.startListening();
         }
-      }, 350);
+      }, restartDelay);
     };
   }
 
@@ -1274,7 +1289,6 @@ const StorageManager = {
   },
   defaultEyelidCoordsKuro: { y: 172, x: 0, gap: 28, size: 16, rotate: 0 },
 
-  // ★【キーファクトリ一元化】レガシー互換を完全内包し、3人目・4人目も100%安全に一意キー生成
   _getCharSpecificKey(baseKey, charId = null) {
     const curId = charId || getCurChar().id;
     if (curId === 'kuro') return baseKey;
@@ -1291,7 +1305,6 @@ const StorageManager = {
     return curId === 'kuro' ? `kuro_daily_logs_${dateKey}` : `kuro_daily_logs_${curId}_${dateKey}`;
   },
 
-  // 直近写真キャッシュ管理（30分以内の写真を見返しながら会話可能にする）
   setLastSharedPhoto(base64Data) {
     if (!base64Data) return;
     const cacheObj = {
@@ -1462,7 +1475,6 @@ const StorageManager = {
     localStorage.setItem(key, JSON.stringify([]));
   },
 
-  // ★ 確定した表示テキスト（displayText）をそのまま保存
   appendChatLog(role, text, photoUrl = null) {
     if (!text) return;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -1629,7 +1641,6 @@ const StorageManager = {
             d.partnerComment = "";
           }
         }
-        // 汎用キーを相互保証
         if (!d.partnerComment && d.kuroComment) d.partnerComment = d.kuroComment;
         if (!d.kuroComment && d.partnerComment) d.kuroComment = d.partnerComment;
         return d;
@@ -1659,7 +1670,6 @@ const StorageManager = {
     return list.find(d => d.dateKey === dateKey) || null;
   },
 
-  // ★ partnerComment 汎用キーと kuroComment の完全並行保存
   saveDiary(entryText, customDateKey = null, customFullDate = null, photoData = null, currentLogCount = null, commentText = null, charId = null) {
     if (!entryText || entryText.length < 15) return false;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -1824,7 +1834,6 @@ const StorageManager = {
             d.photo = photoMapping.get(d.photo);
             updated = true;
           } else {
-            // mapにない場合でも圧縮を試みる
             compressToThumbnail(d.photo).then(slim => {
               d.photo = slim;
               this.saveAllDiaries(diaries, cId);
@@ -1855,7 +1864,6 @@ const StorageManager = {
     return true;
   },
 
-  // ★【完全独立写真バックアップ】当該キャラクターの写真プールのみを100%厳密抽出
   downloadPhotoArchivePackage() {
     const cur = getCurChar();
     const curId = cur.id;
@@ -1899,7 +1907,6 @@ const StorageManager = {
     Logger.log(`[Backup] 📷 ${cur.name}専用 高画質写真アルバム原本の書き出し完了（完全独立）`, "success");
   },
 
-  // ★【完全独立フルバックアップ】当該キャラクターの写真・ログ・日記・記憶のみを100%厳密抽出
   downloadDataPackage() {
     const cur = getCurChar();
     const curId = cur.id;
@@ -1928,7 +1935,7 @@ const StorageManager = {
       }
     }
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.4.2";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.4.3";
 
     const pkg = {
       format: "kuro_pure_data_package_v3",
@@ -1972,7 +1979,6 @@ const StorageManager = {
     Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（他キャラ混入ゼロ）`, "success");
   },
 
-  // ★【安全マージ復元＆キャラクター照合ガード】他キャラのデータを巻き込まず安全合流
   async importAndReplaceDataPackage(data) {
     if (!data || typeof data !== 'object') throw new Error("無効なバックアップデータです。");
 
@@ -2034,7 +2040,6 @@ const StorageManager = {
       if (s.eyelidCoords) this.saveEyelidCoords(s.eyelidCoords);
     }
 
-    // ★ 会話ログと写真プールは安全マージ（スマホ側の最新会話を壊さない）
     if (data.dailyChatLogs) {
       for (let k in data.dailyChatLogs) {
         if (!k.includes(`_${targetCharId}_`) && targetCharId !== 'kuro') continue;
