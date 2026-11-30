@@ -1,7 +1,9 @@
-// [稼働Ver 作業版 Rev.29] 長文発話時文単位自然ブレス（息継ぎ）連続合成・全ひらがな表示防止ガード強化・マナーモード消音連携・スキーマ純化アーキテクチャ
+// [稼働Ver 作業版 Rev.30] 会社（職場）GPS拠点判定＆電車・車移動中速度検知・長文自然ブレス連続朗読・マナーモード消音連携・スキーマ純化アーキテクチャ
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
+   - 【会社（職場）GPS判定】自宅（150m以内）に加え、会社拠点（200m以内）の滞在判定（isAtWork）をリアルタイム判定
+   - 【移動中速度センサー】GPSの coords.speed および前回測位からの移動速度計算により、時速15km/h以上で電車・車移動中（isMovingFast）を自動検知
    - 【長文自然息継ぎ（ブレス）】70文字以上の長文発話時、文区切りで適度な息継ぎ（ポーズ）を入れて連続朗読し息苦しさを根絶
    - 【全ひらがな表示防止ガード】display が誤って全ひらがなになった場合の自動検知＆読み仮名行パージ強化
    - 【マナーモード（消音）対応】isMuted時はVOICEVOX通信を完全スキップし、文字数タイマーでアニメーションを完全同期
@@ -93,7 +95,6 @@ const TextFormatter = {
         const line = lines[i];
         const hasKanji = /[\u4e00-\u9faf]/.test(line);
         const isPureHira = /^[\u3041-\u3096\s、。！？!?ー・]+$/.test(line);
-        // 2行目以降で漢字がなく、ひらがなだけの行（読み仮名の混入）は除外
         if (i > 0 && !hasKanji && isPureHira && line.length >= 8) {
           continue;
         }
@@ -137,7 +138,6 @@ const TextFormatter = {
     t = t.replace(/[『』「」【】《》〈〉]/gu, ' ');
     t = t.replace(/\\n/g, '、').replace(/\\"/g, '');
 
-    // 句読点の息継ぎ（ポーズ）をVOICEVOXに認識させるための読点補正
     t = t.replace(/([！!？\?]+)/g, '$1、');
     t = t.replace(/、+/g, '、');
     return t.replace(/\s+/g, ' ').trim();
@@ -400,7 +400,6 @@ class AudioSpeechEngine {
     this.isActionButtonLocked = false;
     this.isSpeechProducing = false;
 
-    // ★ 消音（マナーモード）状態の初期化
     this.isMuted = localStorage.getItem('kuro_is_muted') === 'true';
 
     this.recognition = null;
@@ -868,7 +867,7 @@ class AudioSpeechEngine {
       return;
     }
 
-    // ★ 消音（マナーモード）時の爆速バイパス処理（VOICEVOX通信スキップ＆愛らしいアニメーション維持）
+    // ★ 消音（マナーモード）時の爆速バイパス処理
     if (this.isMuted) {
       Logger.log(`[TTS] 🔇 消音モード中: 音声通信をスキップし文字表示とアニメーションのみ実行`, "info");
       this.isSpeaking = true;
@@ -895,7 +894,7 @@ class AudioSpeechEngine {
       return;
     }
 
-    // ★ 長文時（70文字超）：文単位（「。」「！」「？」）で自然に区切り、息継ぎ（ポーズ）を入れて滑らかに連続朗読
+    // ★ 長文時（70文字超）：文単位で区切り、息継ぎを入れて朗読
     const shouldSplitBreath = (clean.length >= 70 && /[。！？!\?]/.test(clean));
 
     if (shouldSplitBreath) {
@@ -927,7 +926,6 @@ class AudioSpeechEngine {
               this.masterAudio.play().catch(() => resolve());
             });
 
-            // 文と文の間の自然な息継ぎ（ブレスポーズ：180ms）
             if (i < segments.length - 1) {
               await new Promise(r => setTimeout(r, 180));
             }
@@ -953,7 +951,6 @@ class AudioSpeechEngine {
       }
     }
 
-    // 通常の単文（70文字未満）の発話
     try {
       const blobAudioUrl = await this._getVoicevoxBlobUrl(clean, speakerId);
       this.masterAudio.src = blobAudioUrl;
@@ -1212,13 +1209,22 @@ class AudioSpeechEngine {
 window.AudioSpeechEngine = AudioSpeechEngine;
 
 /* ==========================================================================
-   MODULE 2: オンデマンドGPS ＆ リアルタイム在宅センサー
+   MODULE 2: オンデマンドGPS ＆ 自宅・会社・移動中速度センサー
    ========================================================================== */
 const LocationProvider = {
-  lat: null, lon: null, homeLat: null, homeLon: null,
+  lat: null, lon: null,
+  homeLat: null, homeLon: null,
+  workLat: null, workLon: null,
   cityArea: "東村山市", detailedAddress: "東京都東村山市本町付近",
   townLevelArea: "東村山市本町付近", cleanCityOnly: "東村山市", detailedTownArea: "東村山市本町付近",
-  nearbySpots: [], weather: "快晴", temperature: "10", isAtHome: true,
+  nearbySpots: [], weather: "快晴", temperature: "10",
+  isAtHome: true,
+  isAtWork: false,
+  isMovingFast: false, // 時速15km/h以上の電車・車移動判定
+  speedKmh: 0,
+  lastPosLat: null,
+  lastPosLon: null,
+  lastPosTime: 0,
 
   calcDistanceMeters(lat1, lon1, lat2, lon2) {
     const R = 6371000;
@@ -1229,37 +1235,56 @@ const LocationProvider = {
   },
 
   initWatcher() {
-    this._loadHomeCoordsFromStorage();
+    this._loadCoordsFromStorage();
     this.fetchLocationOnDemand(false);
   },
 
-  _loadHomeCoordsFromStorage() {
+  _loadCoordsFromStorage() {
+    // 1. 自宅拠点
     const homeVal = (localStorage.getItem('kuro_home_coords') || '').trim();
     if (!homeVal) {
       this.homeLat = 35.7582; this.homeLon = 139.4678;
-      return;
-    }
-    const match = homeVal.match(/([-+]?\d+\.\d+)\s*,\s*([-+]?\d+\.\d+)/);
-    if (match) {
-      this.homeLat = parseFloat(match[1]);
-      this.homeLon = parseFloat(match[2]);
-      Logger.log(`[GPS] 拠点座標読込完了: ${this.homeLat}, ${this.homeLon}`, "info");
     } else {
-      this.homeLat = 35.7582; this.homeLon = 139.4678;
+      const match = homeVal.match(/([-+]?\d+\.\d+)\s*,\s*([-+]?\d+\.\d+)/);
+      if (match) {
+        this.homeLat = parseFloat(match[1]);
+        this.homeLon = parseFloat(match[2]);
+      } else {
+        this.homeLat = 35.7582; this.homeLon = 139.4678;
+      }
+    }
+
+    // 2. 会社拠点
+    const workVal = (localStorage.getItem('kuro_work_coords') || '').trim();
+    if (workVal) {
+      const matchW = workVal.match(/([-+]?\d+\.\d+)\s*,\s*([-+]?\d+\.\d+)/);
+      if (matchW) {
+        this.workLat = parseFloat(matchW[1]);
+        this.workLon = parseFloat(matchW[2]);
+        Logger.log(`[GPS] 会社拠点座標読込完了: ${this.workLat}, ${this.workLon}`, "info");
+      }
     }
   },
 
   async fetchLocationOnDemand(fetchSpots = true) {
-    this._loadHomeCoordsFromStorage();
+    this._loadCoordsFromStorage();
     if (!('geolocation' in navigator)) { await this._applyHomeFallback(); return false; }
     return new Promise(resolve => {
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
-          this.lat = pos.coords.latitude; this.lon = pos.coords.longitude;
+          this.lat = pos.coords.latitude;
+          this.lon = pos.coords.longitude;
+
+          // 速度の直接取得または距離÷時間による時速計算
+          this._calculateSpeedAndTransit(pos);
+
           await this._reverseGeocode(this.lat, this.lon);
-          this._checkHomeProximity();
+          this._checkLocationSensors();
           await this._fetchWeather(this.lat, this.lon);
-          Logger.log(`[GPS] 📍 リアルタイム最新測位完了: ${this.detailedTownArea} (${this.isAtHome ? 'お家' : 'お散歩中'})`, "info");
+
+          const locType = this.isAtHome ? '🏠 お家' : (this.isAtWork ? '🏢 会社' : (this.isMovingFast ? '🚆 移動中' : '🐾 お外'));
+          Logger.log(`[GPS] 📍 測位完了: ${this.detailedTownArea} (${locType}, 速度:${this.speedKmh.toFixed(1)}km/h)`, "info");
+
           if (typeof AppCore !== 'undefined' && AppCore.updateTopHeaderClockWeatherUI) {
             AppCore.updateTopHeaderClockWeatherUI();
           }
@@ -1277,21 +1302,58 @@ const LocationProvider = {
     });
   },
 
-  _checkHomeProximity() {
+  _calculateSpeedAndTransit(pos) {
+    const now = Date.now();
+    let speed = pos.coords.speed; // m/s
+
+    if (speed !== null && !isNaN(speed) && speed >= 0) {
+      this.speedKmh = speed * 3.6;
+    } else if (this.lastPosLat !== null && this.lastPosLon !== null && this.lastPosTime > 0) {
+      const elapsedSec = (now - this.lastPosTime) / 1000;
+      if (elapsedSec >= 5 && elapsedSec <= 600) {
+        const distM = this.calcDistanceMeters(this.lastPosLat, this.lastPosLon, this.lat, this.lon);
+        this.speedKmh = (distM / elapsedSec) * 3.6;
+      } else {
+        this.speedKmh = 0;
+      }
+    } else {
+      this.speedKmh = 0;
+    }
+
+    this.lastPosLat = this.lat;
+    this.lastPosLon = this.lon;
+    this.lastPosTime = now;
+
+    // 時速15km/h以上で電車・車等の高速移動と判定
+    this.isMovingFast = (this.speedKmh >= 15.0);
+  },
+
+  _checkLocationSensors() {
+    // 1. 自宅判定（150m以内）
     if (this.homeLat !== null && this.homeLon !== null && this.lat !== null && this.lon !== null) {
-      const dist = this.calcDistanceMeters(this.lat, this.lon, this.homeLat, this.homeLon);
-      this.isAtHome = (dist <= 150);
-      Logger.log(`[GPS] 拠点照合: 距離=${dist}m ➔ ${this.isAtHome ? '🏠 お家' : '🐾 お外'}`, "info");
+      const distHome = this.calcDistanceMeters(this.lat, this.lon, this.homeLat, this.homeLon);
+      this.isAtHome = (distHome <= 150);
     } else {
       this.isAtHome = true;
+    }
+
+    // 2. 会社判定（200m以内）
+    if (this.workLat !== null && this.workLon !== null && this.lat !== null && this.lon !== null && !this.isAtHome) {
+      const distWork = this.calcDistanceMeters(this.lat, this.lon, this.workLat, this.workLon);
+      this.isAtWork = (distWork <= 200);
+    } else {
+      this.isAtWork = false;
     }
   },
 
   async _applyHomeFallback() {
-    this._loadHomeCoordsFromStorage();
+    this._loadCoordsFromStorage();
     this.lat = this.homeLat;
     this.lon = this.homeLon;
     this.isAtHome = true;
+    this.isAtWork = false;
+    this.isMovingFast = false;
+    this.speedKmh = 0;
     await this._reverseGeocode(this.lat, this.lon);
     await this._fetchWeather(this.lat, this.lon);
     if (!this.detailedTownArea || this.detailedTownArea === "東村山市付近") {
@@ -1382,7 +1444,6 @@ const StorageManager = {
     return curId === 'kuro' ? `kuro_daily_logs_${dateKey}` : `kuro_daily_logs_${curId}_${dateKey}`;
   },
 
-  /* ★ 画像を確実に2〜5KB（長辺200〜360px）へスリム化する軽量化ゲート関数 */
   compressToSlimThumbnail(base64Str, maxDim = 320, quality = 0.5) {
     return new Promise((resolve) => {
       if (!base64Str || typeof base64Str !== 'string' || !base64Str.startsWith('data:image/')) {
@@ -1418,9 +1479,6 @@ const StorageManager = {
     });
   },
 
-  /* ========================================================================
-     ★【スキーマ純化アーキテクチャ】会話ログの標準化・完全純化関数
-     ======================================================================== */
   cleanChatEntry(e) {
     if (!e || typeof e !== 'object') return null;
     let text = typeof e.text === 'string' ? e.text.trim() : '';
@@ -1442,9 +1500,6 @@ const StorageManager = {
     };
   },
 
-  /* ========================================================================
-     ①【起動時自動ゴミ清掃v5】会話ログ全キーのスキーマ純化（1回限り）
-     ======================================================================== */
   migrateAndPurgeLegacyChatLogImages() {
     try {
       const isAlreadyPurged = localStorage.getItem('kuro_migrated_purge_images_v5');
@@ -1481,9 +1536,6 @@ const StorageManager = {
     }
   },
 
-  /* ========================================================================
-     ②【恒久防御壁】二度とゴミを混入させない入口ガード
-     ======================================================================== */
   async setLastSharedPhoto(base64Data) {
     if (!base64Data) return;
     const curId = getCurChar().id;
@@ -1528,9 +1580,6 @@ const StorageManager = {
     return pattern.test(promptText);
   },
 
-  /* ========================================================================
-     ③【容量集計の完全是正】絵日記写真の重複判定バグ根絶＆記憶設定誤算入ゼロ化
-     ======================================================================== */
   getStorageUsage() {
     let totalBytes = 0, photoBytes = 0, chatBytes = 0, metaBytes = 0;
     const allKeys = Object.keys(localStorage);
@@ -1668,7 +1717,6 @@ const StorageManager = {
     localStorage.setItem(key, JSON.stringify([]));
   },
 
-  /* ★ 会話ログ追加時の厳格ガード */
   appendChatLog(role, text, photoUrl = null) {
     if (!text) return;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -1746,7 +1794,6 @@ const StorageManager = {
     try { return JSON.parse(localStorage.getItem(dailyKey)) || []; } catch(e) { return []; }
   },
 
-  /* ★ 写真プール（原本保管庫） */
   addPhotoToDailyPool(photoBase64, userComment = "", customDateKey = null, charId = null) {
     if (!photoBase64) return;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -1869,7 +1916,6 @@ const StorageManager = {
     return list.find(d => d.dateKey === dateKey) || null;
   },
 
-  /* ★ 絵日記保存：写真フィールドは必ずスリム版（数KB）に正規化 */
   async saveDiary(entryText, customDateKey = null, customFullDate = null, photoData = null, currentLogCount = null, commentText = null, charId = null) {
     if (!entryText || entryText.length < 15) return false;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -1935,7 +1981,6 @@ const StorageManager = {
     return true;
   },
 
-  /* ★ 写真撮影直後の絵日記添付 */
   async attachPhotoToTodayDiary(photoBase64, slimPhotoBase64 = null) {
     const timeInfo = TimeProvider.getCurrentInfo();
     const cur = getCurChar();
@@ -1969,9 +2014,6 @@ const StorageManager = {
     return list.length > 1 ? list[1] : null;
   },
 
-  /* ========================================================================
-     ④【定常の運用機能】写真ストレージ安全お掃除
-     ======================================================================== */
   async executeSafeStorageDeepClean() {
     Logger.log("[DeepClean] 🧹 写真ストレージ安全お掃除を開始…", "info");
 
@@ -2105,7 +2147,7 @@ const StorageManager = {
       }
     }
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.4.4";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.5.0";
 
     const pkg = {
       format: "kuro_pure_data_package_v3",
@@ -2126,12 +2168,14 @@ const StorageManager = {
         speakerId: localStorage.getItem(`kuro_voice_speaker_id_${curId}`) || localStorage.getItem('kuro_voice_speaker_id') || String(cur.defaultSpeakerId || 10),
         voiceRate: localStorage.getItem('kuro_rate') || String(cur.defaultVoiceRate || 1.05),
         talkLength: localStorage.getItem('kuro_talk_length') || 'auto',
+        chatterFrequency: localStorage.getItem('kuro_chatter_frequency') || 'normal',
         buttonFeedback: localStorage.getItem('kuro_button_feedback') || 'voice',
         timerSound: localStorage.getItem('kuro_timer_sound') || 'bell',
         theme: localStorage.getItem('kuro_theme') || 'normal',
         newsCount: localStorage.getItem('kuro_news_count') || '2',
         spotCount: localStorage.getItem('kuro_spot_count') || '2',
         homeCoords: localStorage.getItem('kuro_home_coords') || '',
+        workCoords: localStorage.getItem('kuro_work_coords') || '',
         accessoryStyle: localStorage.getItem('kuro_acc_style') || 'both',
         glassesCoords: this.loadGlassesCoords(),
         eyelidCoords: this.loadEyelidCoords()
@@ -2146,7 +2190,7 @@ const StorageManager = {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（他キャラ混入ゼロ）`, "success");
+    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（会社拠点・おしゃべり頻度内包）`, "success");
   },
 
   async importAndReplaceDataPackage(data) {
@@ -2211,6 +2255,7 @@ const StorageManager = {
       }
       if (s.voiceRate) localStorage.setItem('kuro_rate', s.voiceRate);
       if (s.talkLength) localStorage.setItem('kuro_talk_length', s.talkLength);
+      if (s.chatterFrequency) localStorage.setItem('kuro_chatter_frequency', s.chatterFrequency);
       if (s.buttonFeedback) localStorage.setItem('kuro_button_feedback', s.buttonFeedback);
       if (s.timerSound) localStorage.setItem('kuro_timer_sound', s.timerSound);
       if (s.theme) {
@@ -2220,6 +2265,7 @@ const StorageManager = {
       if (s.newsCount) localStorage.setItem('kuro_news_count', s.newsCount);
       if (s.spotCount) localStorage.setItem('kuro_spot_count', s.spotCount);
       if (s.homeCoords) localStorage.setItem('kuro_home_coords', s.homeCoords);
+      if (s.workCoords) localStorage.setItem('kuro_work_coords', s.workCoords);
       if (s.accessoryStyle) localStorage.setItem('kuro_acc_style', s.accessoryStyle);
       if (s.glassesCoords) this.saveGlassesCoords(s.glassesCoords);
       if (s.eyelidCoords) this.saveEyelidCoords(s.eyelidCoords);
