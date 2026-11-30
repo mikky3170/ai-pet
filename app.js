@@ -1,11 +1,10 @@
-
-// [稼働Ver 作業版 Rev.29] 完全無料枠完全対応・しりとり審判JS完全分離（ユーザー「ん」即時勝ち確定・敗北でっち上げ完全根絶）・おてつだい時即時回答徹底（調べるニャ口先返答完全根絶）・マップカード最後1回限定発行・全モードJSON統一（display/speech完全同期）・全UI機能100%維持
+// [稼働Ver 作業版 Rev.33] 話す長さ（自動・短20-45字・普50-90字・長120-180字）厳格プロンプト制御・キーボード入力時マイク確実遮断・送信時キーボード収納追従スクロール強化・全ひらがな表示防止制約
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【責務分離】core_engine.js の基盤機能（音声・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
    - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：全モードJSON強制・429エラー完全根絶・キーワード連動カード抽出・3段階タイムアウト 8s➔16s➔30s）
-   - MODULE 6: 中央司令塔（AppCore：単一状態機械 State Machine・しりとり審判JS完全分離・タイマー・日記帳・ライフサイクル）
+   - MODULE 6: 中央司令塔（AppCore：単一状態機械 State Machine・マナーモード消音制御・超ワイド展開文字入力・しりとり審判JS完全分離・タイマー・日記帳・ライフサイクル）
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -324,7 +323,7 @@ class CatAvatarRenderer {
 window.CatAvatarRenderer = CatAvatarRenderer;
 
 /* ==========================================================================
-   MODULE 5: Gemini AI思考エンジン（全モードJSON統一・キーワード連動カード方式）
+   MODULE 5: Gemini AI思考エンジン
    ========================================================================== */
 class AIThoughtEngine {
   constructor() {
@@ -460,12 +459,27 @@ class AIThoughtEngine {
     const cur = getCurChar();
     let systemPrompt = cur.buildSystemPrompt ? cur.buildSystemPrompt(context) : "";
 
+    /* ★ 話す長さ（自動・短い・普通・長い）の文字数・文数厳格制約 ＆ 全ひらがな防止ルール注入 */
+    let lengthInstruction = "";
+    let targetMaxTokens = 250;
+
+    if (effectiveLen === 'short') {
+      targetMaxTokens = 130;
+      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（短いモード）】\n・今回の返答セリフは、必ず【1〜2文、合計20文字〜45文字以内】で簡潔・スピーディーに答えてください。\n・3文以上の長文やダラダラとした前置き・解説は絶対に禁止です。要点と可愛い相槌だけで短く返答してください。`;
+    } else if (effectiveLen === 'long') {
+      targetMaxTokens = 550;
+      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（長いモード）】\n・今回の返答セリフは、【3〜4文、合計120文字〜180文字程度】で詳しくたっぷり話してください。\n・理由、前世の発明の昔話、または詳しい解説や気持ちを込めて豊かに語ってください。`;
+    } else {
+      // normal
+      targetMaxTokens = 260;
+      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（普通モード）】\n・今回の返答セリフは、【2〜3文、合計50文字〜90文字程度】で自然に答えてください。\n・長すぎず短すぎず、日常の自然な心地よい会話テンポを厳守してください。`;
+    }
+
+    const formatSafetyInstruction = `\n\n【出力形式と表記の絶対ルール】\n・JSONオブジェクト形式 {"display": "...", "speech": "..."} のみを出力してください。\n・"display"（画面表示用）は必ず通常の漢字仮名交じりの自然な日本語文にしてください。1文すべてが「ひらがなだけ」になる表記は絶対に禁止です。\n・"speech"（VOICEVOX読み上げ用）には、VOICEVOXが自然に読めるよう漢字の読み仮名をひらがなで入れてください。`;
+
+    systemPrompt += (lengthInstruction + formatSafetyInstruction);
+
     const contents = this._buildContentsPayload(rawLogs, promptText, isAssistant, photoBase64);
-
-    let targetMaxTokens = 350;
-    if (effectiveLen === 'short') targetMaxTokens = 180;
-    else if (effectiveLen === 'long') targetMaxTokens = 650;
-
     const timeoutStages = [8000, 16000, 30000];
 
     for (let stageIdx = 0; stageIdx < timeoutStages.length; stageIdx++) {
@@ -516,7 +530,7 @@ class AIThoughtEngine {
           if (textPart?.text) replyRaw = textPart.text;
 
           if (replyRaw) {
-            Logger.log(`[AI] ✅ 応答受信成功 (${ms}ms) [${cleanModel}, stage:${stageIdx + 1}]`, "success");
+            Logger.log(`[AI] ✅ 応答受信成功 (${ms}ms) [${cleanModel}, stage:${stageIdx + 1}, len:${effectiveLen}]`, "success");
             this.activeAbortController = null;
 
             const norm = TextFormatter.normalizeResponse(replyRaw);
@@ -570,7 +584,6 @@ class AIThoughtEngine {
 
     const searchArea = townArea || LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
 
-    // 1. 【場所確定時】AIが出力した [MAP: ジャンル・エリア・店名] の検出
     const mapTagMatch = replyRaw.match(/\[MAP:\s*([^\]]+)\]/i);
     if (mapTagMatch && mapTagMatch[1]) {
       let query = mapTagMatch[1].trim();
@@ -589,7 +602,6 @@ class AIThoughtEngine {
       return cards;
     }
 
-    // 2. 【ニュース深掘り時】AIが出力した [NEWS: トピック・キーワード] の検出
     const newsTagMatch = replyRaw.match(/\[NEWS:\s*([^\]]+)\]/i);
     if (newsTagMatch && newsTagMatch[1]) {
       const topicName = newsTagMatch[1].trim();
@@ -692,7 +704,7 @@ const AppCore = {
     studioDateKeys: [], studioCurrentDateIdx: 0, isDiaryReading: false, isFinalizingDiary: false,
     idleSoliloquyTimer: null, lastActivityTime: Date.now(), lastCheckedLifeLogKey: null,
     lastUserTalkTime: Date.now(),
-    isShiritoriActive: false // ★ しりとりゲーム進行中フラグ
+    isShiritoriActive: false
   },
 
   audio: new AudioSpeechEngine(),
@@ -783,6 +795,17 @@ const AppCore = {
     });
   },
 
+  /* ★ 消音（マナーモード）ボタンのUI同期 */
+  _updateMuteUI() {
+    const btn = document.getElementById('top-mute-btn');
+    const icon = document.getElementById('mute-btn-icon');
+    if (!btn || !icon) return;
+    const isMuted = this.audio.isMuted;
+    btn.classList.toggle('is-muted', isMuted);
+    icon.textContent = isMuted ? '🔇' : '🔊';
+    btn.title = isMuted ? "マナーモード（消音中・文字のみ）" : "音声出力中（VOICEVOX）";
+  },
+
   switchActiveCharacter(charId) {
     if (charId !== 'kuro' && charId !== 'shiro') return;
     localStorage.setItem('kuro_active_character', charId);
@@ -812,6 +835,7 @@ const AppCore = {
     this._updateStorageMonitorUI();
     this._updateCharacterUI();
     this._syncEyelidInputsToActiveChar();
+    this._updateMuteUI();
 
     const welcomeMsg = charId === 'shiro'
       ? "フン、ボクの出番ホな！よろしく頼むホ、助手！🦉"
@@ -844,11 +868,17 @@ const AppCore = {
     const accFormGroup = document.getElementById('acc-style-form-group');
     if (accFormGroup) accFormGroup.style.display = isShiro ? 'none' : 'block';
 
+    const chatInput = document.getElementById('chat-text-input');
+    if (chatInput) {
+      chatInput.placeholder = isShiro ? "文字で指示するホ…（Enterで送信）" : "文字でお話しするニャ…（Enterで送信）";
+    }
+
     document.querySelectorAll('#character-selector-segment-group .segment-btn').forEach(btn => {
       btn.classList.toggle('is-active', btn.dataset.charId === cur.id);
     });
 
     this._updateModeUI(false);
+    this._updateMuteUI();
   },
 
   _syncEyelidInputsToActiveChar() {
@@ -914,11 +944,13 @@ const AppCore = {
     this._bindOrientationWatcher();
     this._bindScrollToBottomUI();
     this._bindDeviceWakeWatcher();
+    this._bindChatTextInputUI();
 
     this._renderMemories();
     this._restoreTimelineHistory();
     this._updateStorageMonitorUI();
     this._syncEyelidInputsToActiveChar();
+    this._updateMuteUI();
 
     if (typeof VersionManager !== 'undefined') VersionManager.applyToDOM();
 
@@ -941,12 +973,86 @@ const AppCore = {
     this._startIdleSoliloquyWatcher();
 
     setTimeout(() => {
-      if (this.state.isRunning && !this.audio.isSpeechProducing) {
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
         this.transitionTo('HEARING');
         this.audio.startListening();
       }
     }, 500);
     Logger.log(`[AppCore] システム稼働！パートナー: ${getCurChar().name}`, "success");
+  },
+
+  /* ★ 右下⌨️起動ボタン＆超ワイド展開トレイのイベントバインド（マイク確実遮断＆送信後追従） */
+  _bindChatTextInputUI() {
+    const petContainer = document.getElementById('pet-container');
+    const openBtn = document.getElementById('btn-open-text-input');
+    const closeBtn = document.getElementById('btn-close-text-input');
+    const inputEl = document.getElementById('chat-text-input');
+    const sendBtn = document.getElementById('chat-text-send-btn');
+    if (!petContainer || !openBtn || !closeBtn || !inputEl || !sendBtn) return;
+
+    // 1. ⌨️ボタンを押して超ワイドトレイを展開（マイク即時停止＆アバター退避＆即フォーカス）
+    openBtn.addEventListener('click', () => {
+      this.resetActivityTimer();
+      this.audio.stopListening(); // 周囲のアナウンス等の誤認識を完全防止
+      petContainer.classList.add('is-text-input-open');
+      this._scrollToLatest(true);
+      setTimeout(() => {
+        inputEl.focus();
+        this.audio.stopListening();
+      }, 50);
+    });
+
+    // 入力欄にフォーカスされた際も確実にマイクを停止
+    inputEl.addEventListener('focus', () => {
+      this.audio.stopListening();
+    });
+
+    // 2. ✕ボタンを押して収納（アバター復帰＆通常会話マイク復帰）
+    const closeTray = () => {
+      petContainer.classList.remove('is-text-input-open');
+      inputEl.blur();
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
+        this.transitionTo('HEARING');
+        this.audio.startListening();
+      }
+    };
+    closeBtn.addEventListener('click', closeTray);
+
+    // 3. 送信アクション（メッセージ送信 ➔ トレイ即時収納 ➔ マイク停止維持 ➔ アバター復帰）
+    const doSubmit = () => {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      if (this.state.isProcessingInput || this.audio.isSpeechProducing) {
+        Toast.show("いま考え中ニャ…ちょっと待ってニャ！", "info", 1500);
+        return;
+      }
+      this.resetActivityTimer();
+      inputEl.value = '';
+
+      // トレイを閉じてアバター復帰＆ソフトキーボード収納
+      petContainer.classList.remove('is-text-input-open');
+      inputEl.blur();
+
+      // マイクは停止を確実に維持（思考完了後に復帰）
+      this.audio.stopListening();
+      this.state.isProcessingInput = true;
+
+      this.renderBubble('user', text);
+      this.handleUserInput(text);
+
+      // キーボード収納に合わせて多段階で最下部（考え中バブル）へ追従スクロール
+      this._scrollToLatest(true);
+      setTimeout(() => this._scrollToLatest(true), 250);
+      setTimeout(() => this._scrollToLatest(true), 500);
+    };
+
+    sendBtn.addEventListener('click', () => doSubmit());
+    inputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        doSubmit();
+      }
+    });
   },
 
   _bindDeviceWakeWatcher() {
@@ -999,16 +1105,26 @@ const AppCore = {
     }
   },
 
+  /* ★ 最下部への確実な追従スクロール（scrollIntoViewと多段補正で被りを根絶） */
   _scrollToLatest(smooth = true) {
     const box = document.getElementById('chat-timeline');
     if (!box) return;
-    setTimeout(() => {
+
+    const executeScroll = () => {
       try {
-        box.scrollTo({ top: box.scrollHeight + 140, behavior: smooth ? 'smooth' : 'auto' });
+        if (box.lastElementChild) {
+          box.lastElementChild.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
+        } else {
+          box.scrollTo({ top: box.scrollHeight + 140, behavior: smooth ? 'smooth' : 'auto' });
+        }
       } catch(e) {
         box.scrollTop = box.scrollHeight + 140;
       }
-    }, 50);
+    };
+
+    executeScroll();
+    setTimeout(executeScroll, 60);
+    setTimeout(executeScroll, 200);
   },
 
   _bindScrollToBottomUI() {
@@ -1100,7 +1216,7 @@ const AppCore = {
 
       const res = await this.ai.generateDailyDiarySummary(yLogs, yKey, yFullDate);
       if (res.success && res.diaryText) {
-        StorageManager.saveDiary(res.diaryText, yKey, yFullDate, res.selectedPhoto, yLogs.length, res.kuroComment, cur.id);
+        await StorageManager.saveDiary(res.diaryText, yKey, yFullDate, res.selectedPhoto, yLogs.length, res.kuroComment, cur.id);
 
         const autoNotice = hasNewLogs && isProper
           ? (cur.id === 'shiro' ? `助手よ！昨日の日誌に夜の会話も追加しておいたホ！🦉` : `おやびん！昨日の日記に夜のお話しも追加しておいたニャン🐾`)
@@ -1192,7 +1308,17 @@ const AppCore = {
     const fullImg = document.getElementById('lightbox-full-img');
     const caption = document.getElementById('lightbox-caption');
     if (!modal || !fullImg || !photoSrc) return;
-    fullImg.src = photoSrc;
+
+    let targetSrc = photoSrc;
+    const timeInfo = TimeProvider.getCurrentInfo();
+    const cur = getCurChar();
+    const pool = StorageManager.getDailyPhotoPool(timeInfo.lifeLogKey, cur.id);
+    if (pool.length > 0) {
+      const match = pool.find(p => p.base64 && p.base64.length >= photoSrc.length);
+      if (match) targetSrc = match.base64;
+    }
+
+    fullImg.src = targetSrc;
     if (caption) caption.textContent = captionText;
     modal.classList.add('is-open');
     this.audio.playEffect('aizuchi');
@@ -1296,7 +1422,7 @@ const AppCore = {
       const currentPool = StorageManager.getDailyPhotoPool(TimeProvider.getCurrentInfo().lifeLogKey);
       if (currentPool.length >= 12) {
         if (!window.confirm("写真が上限（12枚）に達しています！\n一番古い写真が自動で入れ替わりますが、このまま撮影しますか？")) {
-          if (this.state.isRunning && !this.audio.isSpeechProducing) this.audio.startListening();
+          if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
           return;
         }
       }
@@ -1305,20 +1431,37 @@ const AppCore = {
 
     photoInput.onchange = async (e) => {
       const file = e.target.files?.[0];
-      if (!file) { if (this.state.isRunning && !this.audio.isSpeechProducing) this.audio.startListening(); return; }
-      Toast.show("写真をギュッと小さく圧縮中…📷", "info");
+      if (!file) { if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening(); return; }
+      Toast.show("写真を最適化中…📷", "info");
 
-      const compressedBase64 = await new Promise(resolve => {
+      const { originalBase64, slimBase64 } = await new Promise(resolve => {
         const reader = new FileReader();
         reader.onload = (evt) => {
           const img = new Image();
           img.onload = () => {
-            const canvas = document.createElement('canvas');
-            let w = img.width, h = img.height;
-            if (w > 280) { h = Math.round((h * 280) / w); w = 280; }
-            canvas.width = w; canvas.height = h;
-            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            resolve(canvas.toDataURL('image/jpeg', 0.45));
+            const origCanvas = document.createElement('canvas');
+            let ow = img.width, oh = img.height;
+            const maxOrig = 800;
+            if (ow > maxOrig || oh > maxOrig) {
+              if (ow >= oh) { oh = Math.round((oh * maxOrig) / ow); ow = maxOrig; }
+              else { ow = Math.round((ow * maxOrig) / oh); oh = maxOrig; }
+            }
+            origCanvas.width = ow; origCanvas.height = oh;
+            origCanvas.getContext('2d').drawImage(img, 0, 0, ow, oh);
+            const origData = origCanvas.toDataURL('image/jpeg', 0.82);
+
+            const slimCanvas = document.createElement('canvas');
+            let sw = img.width, sh = img.height;
+            const maxSlim = 320;
+            if (sw > maxSlim || sh > maxSlim) {
+              if (sw >= sh) { sh = Math.round((sh * maxSlim) / sw); sw = maxSlim; }
+              else { sw = Math.round((sw * maxSlim) / sh); sh = maxSlim; }
+            }
+            slimCanvas.width = sw; slimCanvas.height = sh;
+            slimCanvas.getContext('2d').drawImage(img, 0, 0, sw, sh);
+            const slimData = slimCanvas.toDataURL('image/jpeg', 0.50);
+
+            resolve({ originalBase64: origData, slimBase64: slimData });
           };
           img.src = evt.target.result;
         };
@@ -1328,14 +1471,18 @@ const AppCore = {
       const cur = getCurChar();
       const showPrompt = cur.photoUserPrompt || (cur.id === 'shiro' ? "ホウ博士、この写真を観察してくれホ！" : "クロちゃん、この写真見てニャ！");
 
-      this.renderBubble('user', showPrompt, [], compressedBase64);
-      StorageManager.appendChatLog('user', showPrompt, compressedBase64);
-      StorageManager.attachPhotoToTodayDiary(compressedBase64);
+      this.renderBubble('user', showPrompt, [], slimBase64);
+      StorageManager.appendChatLog('user', showPrompt, slimBase64);
+
+      await StorageManager.attachPhotoToTodayDiary(originalBase64, slimBase64);
+      await StorageManager.setLastSharedPhoto(slimBase64);
+
       this._updateStorageMonitorUI();
 
       this.audio.playImmediateFiller('search');
       const thoughtPrompt = cur.photoAiThoughtPrompt || (cur.id === 'shiro' ? "この写真を観察して分析・考察を聞かせてくれホ！" : "この写真を見て感想を聞かせてニャン🐾");
-      this.executeThought(thoughtPrompt, compressedBase64, true);
+
+      this.executeThought(thoughtPrompt, originalBase64, true);
       photoInput.value = '';
     };
   },
@@ -1406,7 +1553,7 @@ const AppCore = {
           if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
         }, () => {
           if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
-          if (this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing) this.audio.startListening();
+          if (this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
         }, null, alertMsg);
       }
     }, 1000);
@@ -1456,17 +1603,12 @@ const AppCore = {
     return t;
   },
 
-  /* ★ しりとり発話の語尾ノイズ除去＆「ん」判定エンジン（SoC: 審判とプレイヤーの完全分離） */
   _checkShiritoriUserEnding(text) {
     if (!text) return false;
     let t = text.trim();
-    // 記号や絵文字の除去
     t = t.replace(/[🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰、。！？!?\s]/gu, '');
-    // よくある語尾（だよ、ね、さ、わ、です、ます、だ、よ）の削ぎ落とし
     t = t.replace(/(?:だよ|だね|だもん|ですよ|ですね|です|ます|だ|ね|よ|さ|わ)$/u, '');
-    // 全角カタカナをひらがなに変換
     t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
-    // 末尾が「ん」または「ン」か判定
     return t.endsWith('ん') || t.endsWith('ン');
   },
 
@@ -1538,7 +1680,7 @@ const AppCore = {
       this.state.isShiritoriActive = false;
     }
 
-    // ★ 5. しりとり進行中における【審判JS完全分離判定】（ユーザーが「ん」を言った場合の即時勝利確定）
+    // ★ 5. しりとり進行中における【審判JS完全分離判定】
     if (this.state.isShiritoriActive && this._checkShiritoriUserEnding(text)) {
       this.state.isShiritoriActive = false;
       this.audio.playEffect('bell');
@@ -1559,7 +1701,7 @@ const AppCore = {
         this.state.isProcessingInput = false;
         this.transitionTo('HEARING');
       }, null, winMsg);
-      return; // Geminiの勝手な敗北でっち上げを完全遮断
+      return;
     }
 
     // 6. 日記作成
@@ -1573,7 +1715,7 @@ const AppCore = {
       const currentLogs = StorageManager.getDailyLogs(timeInfo.lifeLogKey, cur.id);
       const res = await this.ai.generateDailyDiarySummary(currentLogs);
       if (res.success && res.diaryText) {
-        StorageManager.saveDiary(res.diaryText, timeInfo.lifeLogKey, timeInfo.lifeFullDate, res.selectedPhoto, currentLogs.length, res.kuroComment, cur.id);
+        await StorageManager.saveDiary(res.diaryText, timeInfo.lifeLogKey, timeInfo.lifeFullDate, res.selectedPhoto, currentLogs.length, res.kuroComment, cur.id);
         const rep = isShiro
           ? "本日の研究観察日誌を記録したホ！上の『📖 日記帳』から確認できるホ！🦉"
           : "今日の日記を書き込みましたニャン🐾 上の『📖 日記帳』から読めるニャ！";
@@ -1774,7 +1916,7 @@ const AppCore = {
         if (this.state.isProcessingInput && !this.audio.isSpeaking && !this.audio.isReadingAloud && !this.audio.isSpeechProducing) {
           this.state.isProcessingInput = false;
           this.transitionTo('HEARING');
-          if (this.state.isRunning) this.audio.startListening();
+          if (this.state.isRunning && !this.audio.isMuted) this.audio.startListening();
         }
       }, 8000);
     }
@@ -1786,12 +1928,12 @@ const AppCore = {
     this.audio.isActionButtonLocked = true;
     this.transitionTo('SPEAKING', statusDisplay);
 
-    if ((localStorage.getItem('kuro_button_feedback') || 'voice') === 'mute') {
+    if (this.audio.isMuted || (localStorage.getItem('kuro_button_feedback') || 'voice') === 'mute') {
       this.audio.playEffect('aizuchi');
       setTimeout(() => {
         this.audio.isActionButtonLocked = false;
         this.transitionTo('HEARING');
-        if (this.state.isRunning && !this.audio.isSpeechProducing) this.audio.startListening();
+        if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
       }, 400);
       return;
     }
@@ -1847,7 +1989,7 @@ const AppCore = {
       this.state.isDiaryReading = false;
       this._updateDiaryReadBtnUI(false);
       modal?.classList.remove('is-open');
-      if (this.state.isRunning && !this.audio.isSpeechProducing) {
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
         this.transitionTo('HEARING');
         this.audio.startListening();
       }
@@ -1870,7 +2012,7 @@ const AppCore = {
     document.getElementById('btn-studio-save-exit')?.addEventListener('click', () => {
       Toast.show(getCurChar().id === 'shiro' ? "絵日記を保存したホ！📖✨" : "絵日記を保存したニャン♪📖✨", "success");
       modal?.classList.remove('is-open');
-      if (this.state.isRunning && !this.audio.isSpeechProducing) {
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
         this.transitionTo('HEARING');
         this.audio.startListening();
       }
@@ -2022,13 +2164,13 @@ const AppCore = {
         await this._rescueCreateDiaryForDate(curDateKey, fullDate, dayLogs);
       });
 
-      document.getElementById('btn-empty-create-diary')?.addEventListener('click', () => {
+      document.getElementById('btn-empty-create-diary')?.addEventListener('click', async () => {
         const dummyText = isShiro
           ? `今日も助手と一緒に充実した研究活動を行えたホ！`
           : `今日もおやびんと一緒に過ごせて幸せな一日だったニャン🐾`;
         const comment = isShiro ? "助手を信頼しているホ！" : "おやびん大好きニャ！";
         const photoToSave = (photoPool && photoPool.length > 0) ? photoPool[0].base64 : null;
-        StorageManager.saveDiary(dummyText, curDateKey, fullDate, photoToSave, 0, comment, cur.id);
+        await StorageManager.saveDiary(dummyText, curDateKey, fullDate, photoToSave, 0, comment, cur.id);
         this._renderStudioDiaryPage();
         this._updateStorageMonitorUI();
       });
@@ -2059,7 +2201,7 @@ const AppCore = {
         ${hasPhotos ? `
           <div class="diary-photo-duo-container">
             <div class="photo-duo-left" id="book-photo-box">
-              ${diary.photo ? `<img src="${diary.photo}" class="book-photo-img"><span class="book-photo-zoom-hint">🔍 拡大</span>` : '<span style="font-size:11px;color:#ea580c;">メイン写真選択中</span>'}
+              ${diary.photo ? `<img src="${diary.photo}" class="book-photo-img"><span class="book-photo-zoom-hint">🔍 原本拡大</span>` : '<span style="font-size:11px;color:#ea580c;">メイン写真選択中</span>'}
             </div>
             <div class="photo-duo-right">
               <div class="duo-right-header"><span>📷 スナップ一覧（${photoPool.length}枚）</span></div>
@@ -2104,15 +2246,15 @@ const AppCore = {
       await this._rescueCreateDiaryForDate(curDateKey, fullDate, dayLogs);
     });
 
-    document.getElementById('studio-diary-text')?.addEventListener('input', (e) => {
+    document.getElementById('studio-diary-text')?.addEventListener('input', async (e) => {
       diary.content = e.target.value;
-      StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
+      await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
     });
 
-    document.getElementById('studio-diary-comment')?.addEventListener('input', (e) => {
+    document.getElementById('studio-diary-comment')?.addEventListener('input', async (e) => {
       diary.partnerComment = e.target.value;
       diary.kuroComment = e.target.value;
-      StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment, cur.id);
+      await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment, cur.id);
     });
 
     document.getElementById('book-photo-box')?.addEventListener('click', () => {
@@ -2134,11 +2276,12 @@ const AppCore = {
     });
 
     pageContainer.querySelectorAll('.snap-grid-item').forEach(item => {
-      item.onclick = (e) => {
+      item.onclick = async (e) => {
         if (e.target.closest('.btn-snap-del')) return;
-        const selected = photoPool[parseInt(item.dataset.idx, 10)].base64;
-        diary.photo = selected;
-        StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
+        const selectedOriginal = photoPool[parseInt(item.dataset.idx, 10)].base64;
+        const slimVersion = await StorageManager.compressToSlimThumbnail(selectedOriginal, 360, 0.5);
+        diary.photo = slimVersion;
+        await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, slimVersion, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
         this._renderStudioDiaryPage();
       };
     });
@@ -2160,7 +2303,7 @@ const AppCore = {
     Toast.show(`記録を一生懸命書いている${cur.id === 'shiro' ? 'ホ…📖' : 'ニャ…📖'}`, "info");
     const res = await this.ai.generateDailyDiarySummary(dayLogs, targetDateKey, targetFullDate);
     if (res.success && res.diaryText) {
-      StorageManager.saveDiary(res.diaryText, targetDateKey, targetFullDate, res.selectedPhoto, dayLogs.length, res.kuroComment, cur.id);
+      await StorageManager.saveDiary(res.diaryText, targetDateKey, targetFullDate, res.selectedPhoto, dayLogs.length, res.kuroComment, cur.id);
       Toast.show(`記録をまとめあげた${cur.id === 'shiro' ? 'ホ！📖✨' : 'ニャ！📖✨'}`, "success");
       this._renderStudioDiaryPage();
       this._updateStorageMonitorUI();
@@ -2221,7 +2364,7 @@ const AppCore = {
     bindSegment('talk-length-segment-group', 'kuro_talk_length', 'pink');
     bindSegment('feedback-segment-group', 'kuro_button_feedback', 'voice', 'pink');
     bindSegment('timer-sound-segment-group', 'kuro_timer_sound', 'blue');
-    bindSegment('acc-style-segment-group', 'kuro_acc_style', 'pink');
+    bindSegment('acc-style-segment-group', 'kuro_acc_style', 'both', 'pink');
     bindSegment('news-count-segment-group', 'kuro_news_count', '2', 'blue');
     bindSegment('spot-count-segment-group', 'kuro_spot_count', '2', 'blue');
   },
@@ -2432,6 +2575,24 @@ const AppCore = {
     document.getElementById('diag-force-reload-btn')?.addEventListener('click', () => this.forceRefreshApp());
     document.getElementById('btn-download-backup')?.addEventListener('click', () => StorageManager.downloadDataPackage());
 
+    // ★ 消音（マナーモード）ボタンの切替イベント
+    document.getElementById('top-mute-btn')?.addEventListener('click', () => {
+      this.resetActivityTimer();
+      const newMuted = !this.audio.isMuted;
+      this.audio.setMuted(newMuted);
+      this._updateMuteUI();
+
+      const cur = getCurChar();
+      if (newMuted) {
+        const muteToast = cur.id === 'shiro' ? "マナーモード（消音）にしたホ！🦉" : "マナーモード（消音）にしたニャ！🐾";
+        Toast.show(muteToast, "info", 2000);
+      } else {
+        const soundToast = cur.id === 'shiro' ? "音声出力を再開したホ！🦉" : "声でお話しするニャン♪🐾";
+        Toast.show(soundToast, "success", 2000);
+        this.audio.playEffect('aizuchi');
+      }
+    });
+
     document.getElementById('btn-deep-clean-storage')?.addEventListener('click', async () => {
       const msg = "【安全確認】\n実行すると、まずPC連携用の『高画質写真アルバム原本（JSON）』が自動保存されます！\nその上で、スマホ内の写真を『3〜5KB』にスリム化し、容量を安全に90%近く削減します。\n（※PCで写真原本をキープしたまま、スマホを快適に保てます）\n実行しますか？";
       if (!window.confirm(msg)) return;
@@ -2465,6 +2626,7 @@ const AppCore = {
             this._updateStorageMonitorUI();
             this._updateCharacterUI();
             this._syncEyelidInputsToActiveChar();
+            this._updateMuteUI();
             this.updateTopHeaderClockWeatherUI();
             const restoreAck = getCurChar().id === 'shiro' ? "データを安全に合流復元したホ！🎉" : "データを安全に合流復元したニャ！🎉";
             Toast.show(restoreAck, "success");
@@ -2705,13 +2867,13 @@ const AppCore = {
           : "ふぁ〜あ…！おやびん、起きたニャン🐾";
 
         this.audio.speak(wakeMsg, null, () => this.renderBubble('model', wakeMsg), () => {
-          if (this.state.isRunning && !this.audio.isSpeechProducing) this.audio.startListening();
+          if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
         }, null, wakeMsg);
       }
     });
 
     document.getElementById('avatar-wrapper')?.addEventListener('click', (e) => {
-      if (e.target.closest('#transform-btn') || e.target.closest('#snack-btn') || e.target.closest('#photo-action-btn') || e.target.closest('#kitchen-timer-widget')) return;
+      if (e.target.closest('#transform-btn') || e.target.closest('#snack-btn') || e.target.closest('#photo-action-btn') || e.target.closest('#kitchen-timer-widget') || e.target.closest('#btn-open-text-input')) return;
       this.resetActivityTimer();
       this.audio.unlockMasterAudio();
 
@@ -2811,7 +2973,7 @@ const AppCore = {
       if (this.avatar) this.avatar.applyEyelidTransforms();
 
       document.getElementById('modal-overlay').style.display = 'none';
-      if (this.state.isRunning && !this.audio.isSpeechProducing) {
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
         this.transitionTo('HEARING');
         this.audio.startListening();
       }
@@ -2899,7 +3061,7 @@ const AppCore = {
     });
     document.getElementById('diag-close-btn')?.addEventListener('click', () => {
       document.getElementById('diag-panel')?.classList.remove('expanded');
-      if (this.state.isRunning && !this.audio.isSpeechProducing) {
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
         this.transitionTo('HEARING');
         this.audio.startListening();
       }
