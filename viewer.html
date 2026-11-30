@@ -1,10 +1,10 @@
-<!-- [作業版 Rev.3] マルチキャラクター動的対応・partnerComment双方向エディット・原本JSON高画質保護・写真なし日手描きスケッチカード完全同期 -->
+<!-- [作業版 Rev.6] PCギャラリー個別削除機能新設・見開き拡大時の高解像度原本優先フルスクリーン連動・PC内IndexedDB自動永続蓄積アルバム・完全バックアップ推敲両立 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.4.2</title>
+  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.4.4</title>
 
   <style>
     :root {
@@ -89,11 +89,23 @@
       transition: all 0.15s;
     }
     .btn-action-top:hover { background: #475569; color: #ffffff; }
-    .btn-action-top.primary {
+
+    .btn-action-top.photo-mode-btn {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      border-color: #fb923c;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(234, 88, 12, 0.3);
+    }
+    .btn-action-top.photo-mode-btn:hover { background: linear-gradient(135deg, #ea580c, #c2410c); }
+
+    .btn-action-top.backup-mode-btn {
       background: linear-gradient(135deg, #0284c7, #0369a1);
       border-color: #38bdf8;
       color: #ffffff;
+      box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
     }
+    .btn-action-top.backup-mode-btn:hover { background: linear-gradient(135deg, #0369a1, #075985); }
+
     .btn-action-top.save-btn {
       background: linear-gradient(135deg, #10b981, #059669);
       border-color: #34d399;
@@ -101,12 +113,14 @@
       box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
     }
     .btn-action-top.save-btn:hover { background: linear-gradient(135deg, #059669, #047857); }
+
     .btn-action-top.mem-btn {
       background: #f8fafc;
       border-color: #cbd5e1;
       color: #1e293b;
     }
     .btn-action-top.mem-btn:hover { background: #ffffff; color: #0284c7; border-color: #38bdf8; }
+
     .btn-action-top.guide-btn {
       background: #fdf2f8;
       border-color: #f472b6;
@@ -114,51 +128,95 @@
     }
     .btn-action-top.guide-btn:hover { background: #fce7f3; color: #be185d; }
 
-    #dropzone-container {
-      flex: 1;
+    #welcome-portal-container {
       width: 100%;
-      max-width: 860px;
-      margin: 40px auto;
+      max-width: 980px;
+      margin: 36px auto;
       padding: 20px;
       display: flex;
       flex-direction: column;
+      gap: 20px;
       align-items: center;
-      justify-content: center;
     }
 
-    .dropzone-card {
-      width: 100%;
-      background: #1e293b;
-      border: 2.5px dashed #475569;
-      border-radius: 28px;
-      padding: 60px 30px;
-      text-align: center;
-      cursor: pointer;
-      transition: all 0.25s;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
-    }
-    .dropzone-card:hover, .dropzone-card.dragover {
-      border-color: #38bdf8;
-      background: #243248;
-      transform: translateY(-2px);
-    }
-    .dropzone-icon {
-      font-size: 56px;
-      margin-bottom: 16px;
-      filter: drop-shadow(0 4px 10px rgba(56, 189, 248, 0.4));
-    }
-    .dropzone-title {
-      font-size: 18px;
+    .portal-hero-title {
+      font-size: 20px;
       font-weight: 900;
-      color: #f8fafc;
-      margin-bottom: 8px;
+      color: #38bdf8;
+      text-align: center;
+      margin-bottom: 4px;
     }
-    .dropzone-desc {
+    .portal-hero-desc {
       font-size: 13px;
       color: #94a3b8;
+      text-align: center;
+      max-width: 600px;
       line-height: 1.6;
-      margin-bottom: 20px;
     }
+
+    .portal-cards-duo {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-top: 10px;
+    }
+    @media (max-width: 768px) {
+      .portal-cards-duo { grid-template-columns: 1fr; }
+    }
+
+    .portal-card {
+      background: #1e293b;
+      border: 2px dashed #475569;
+      border-radius: 24px;
+      padding: 36px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: all 0.25s ease-out;
+      box-shadow: 0 16px 36px rgba(0,0,0,0.3);
+    }
+    .portal-card.photo:hover, .portal-card.photo.dragover {
+      border-color: #f97316;
+      background: #272c3d;
+      transform: translateY(-3px);
+    }
+    .portal-card.backup:hover, .portal-card.backup.dragover {
+      border-color: #38bdf8;
+      background: #223247;
+      transform: translateY(-3px);
+    }
+
+    .portal-card-icon {
+      font-size: 48px;
+      filter: drop-shadow(0 4px 10px rgba(0,0,0,0.4));
+    }
+    .portal-card-title {
+      font-size: 17px;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+    .portal-card.photo .portal-card-title { color: #fdba74; }
+    .portal-card.backup .portal-card-title { color: #7dd3fc; }
+
+    .portal-card-desc {
+      font-size: 12px;
+      color: #94a3b8;
+      line-height: 1.6;
+      flex: 1;
+    }
+    .portal-card-pill {
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 10px;
+      font-weight: 800;
+      margin-top: 4px;
+    }
+    .portal-card.photo .portal-card-pill { background: #431407; color: #fdba74; border: 1px solid #ea580c; }
+    .portal-card.backup .portal-card-pill { background: #082f49; color: #7dd3fc; border: 1px solid #0284c7; }
 
     #viewer-main-area {
       display: none;
@@ -217,6 +275,7 @@
       display: flex;
       gap: 8px;
       align-items: center;
+      flex-wrap: wrap;
     }
     .summary-pill {
       background: #0f172a;
@@ -294,6 +353,97 @@
       box-shadow: inset 6px 0 15px rgba(0,0,0,0.03);
     }
 
+    /* ★ 写真ギャラリー鑑賞モード専用画面（PC大画面永久蓄積アルバム） */
+    .photo-gallery-view-wrapper {
+      display: none;
+      width: 100%;
+      min-height: 75vh;
+      background: #1e293b;
+      border-radius: 24px;
+      border: 2px solid #334155;
+      padding: 24px;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+    }
+
+    .gallery-day-card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 18px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .gallery-day-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #1e293b;
+      padding-bottom: 8px;
+    }
+    .gallery-day-title {
+      font-size: 16px;
+      font-weight: 900;
+      color: #fdba74;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .gallery-grid-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 14px;
+    }
+    .gallery-item-wrap {
+      aspect-ratio: 1;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #1e293b;
+      border: 2px solid #334155;
+      position: relative;
+      cursor: pointer;
+      transition: all 0.2s ease-out;
+    }
+    .gallery-item-wrap:hover {
+      transform: scale(1.03);
+      border-color: #f97316;
+      box-shadow: 0 8px 24px rgba(249, 115, 22, 0.35);
+    }
+    .gallery-item-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    /* ★ ギャラリー専用の個別削除ボタン */
+    .btn-gallery-del {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 50%;
+      width: 26px;
+      height: 26px;
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 10;
+      transition: all 0.15s;
+    }
+    .btn-gallery-del:hover {
+      background: #ef4444;
+      border-color: #f87171;
+      transform: scale(1.15);
+    }
+
     .diary-page-header {
       display: flex;
       justify-content: space-between;
@@ -316,23 +466,6 @@
       font-weight: 800;
       color: #ea580c;
     }
-
-    .diary-empty-card {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      background: #fffaf5;
-      border: 2px dashed #fed7aa;
-      border-radius: 16px;
-      padding: 16px 14px;
-      text-align: center;
-      gap: 6px;
-      margin-top: 6px;
-    }
-    .diary-empty-icon { font-size: 32px; filter: drop-shadow(0 2px 6px rgba(234, 88, 12, 0.2)); }
-    .diary-empty-title { font-size: 13.5px; font-weight: 900; color: #9a3412; }
-    .diary-empty-desc { font-size: 11.5px; color: #c2410c; line-height: 1.5; max-width: 380px; }
 
     .diary-photo-duo-container {
       width: 100%;
@@ -409,16 +542,6 @@
       pointer-events: none;
       z-index: 8;
       backdrop-filter: blur(4px);
-    }
-    .photo-size-badge.is-large {
-      color: #fca5a5;
-      border-color: #ef4444;
-      background: rgba(69, 10, 10, 0.9);
-      animation: badgeWarnPulse 1.8s infinite alternate;
-    }
-    @keyframes badgeWarnPulse {
-      0% { transform: scale(1); }
-      100% { transform: scale(1.06); filter: brightness(1.2); }
     }
 
     .photo-duo-right {
@@ -499,7 +622,6 @@
       justify-content: center;
       cursor: pointer;
       z-index: 5;
-      transition: background 0.15s;
     }
     .btn-snap-del:hover { background: #ef4444; }
 
@@ -518,13 +640,7 @@
       pointer-events: none;
       z-index: 4;
     }
-    .snap-size-badge.is-large {
-      color: #fca5a5;
-      border-color: #ef4444;
-      background: rgba(69, 10, 10, 0.9);
-    }
 
-    /* ★ 写真なし日スケッチカード（メインアプリと完全同期） */
     .diary-sketch-duo-container {
       width: 100%;
       height: 140px;
@@ -537,7 +653,6 @@
       justify-content: space-between;
       gap: 14px;
       flex-shrink: 0;
-      box-shadow: inset 0 2px 6px rgba(254, 215, 170, 0.25);
     }
     .sketch-art-box {
       display: flex;
@@ -550,11 +665,6 @@
       font-size: 46px;
       filter: drop-shadow(0 2px 6px rgba(234, 88, 12, 0.2));
       flex-shrink: 0;
-      animation: stampFloatViewer 3.2s ease-in-out infinite alternate;
-    }
-    @keyframes stampFloatViewer {
-      0% { transform: translateY(0) rotate(-2deg); }
-      100% { transform: translateY(-4px) rotate(3deg); }
     }
     .sketch-text-box {
       display: flex;
@@ -566,15 +676,11 @@
       font-size: 13.5px;
       font-weight: 900;
       color: #c2410c;
-      display: flex;
-      align-items: center;
-      gap: 5px;
     }
     .sketch-subtitle {
       font-size: 11.5px;
       color: #ea580c;
       line-height: 1.45;
-      word-break: break-all;
       font-weight: 700;
     }
     .btn-sketch-add-photo {
@@ -590,11 +696,7 @@
       align-items: center;
       gap: 4px;
       white-space: nowrap;
-      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.15);
-      transition: all 0.15s;
-      flex-shrink: 0;
     }
-    .btn-sketch-add-photo:hover { background: #ffedd5; }
 
     .diary-edit-container {
       flex: 1;
@@ -661,10 +763,6 @@
       resize: none;
       outline: none;
     }
-    .diary-comment-textarea:focus {
-      border-color: #f472b6;
-      box-shadow: 0 0 0 2px rgba(244, 114, 182, 0.2);
-    }
 
     .chat-timeline-header {
       display: flex;
@@ -683,7 +781,6 @@
       align-items: center;
       gap: 6px;
     }
-
     .chat-timeline-scroll {
       flex: 1;
       overflow-y: auto;
@@ -692,15 +789,9 @@
       gap: 10px;
       padding: 6px 4px 16px 4px;
     }
-
-    .chat-row {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-    }
+    .chat-row { display: flex; flex-direction: column; width: 100%; }
     .chat-row.user { align-items: flex-end; }
     .chat-row.model { align-items: flex-start; }
-
     .chat-meta-time {
       font-size: 10px;
       color: #94a3b8;
@@ -708,7 +799,6 @@
       margin-bottom: 2px;
       padding: 0 4px;
     }
-
     .chat-bubble {
       max-width: 84%;
       padding: 9px 14px;
@@ -716,35 +806,11 @@
       font-size: 13px;
       line-height: 1.5;
       word-break: break-word;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.04);
     }
-    .chat-row.user .chat-bubble {
-      background: #0284c7;
-      color: #ffffff;
-      border-bottom-right-radius: 4px;
-    }
-    .chat-row.model .chat-bubble {
-      background: #fdf2f8;
-      color: #1e293b;
-      border: 1.5px solid #fbcfe8;
-      border-bottom-left-radius: 4px;
-    }
+    .chat-row.user .chat-bubble { background: #0284c7; color: #ffffff; border-bottom-right-radius: 4px; }
+    .chat-row.model .chat-bubble { background: #fdf2f8; color: #1e293b; border: 1.5px solid #fbcfe8; border-bottom-left-radius: 4px; }
 
-    .chat-bubble-photo-wrap {
-      max-width: 220px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 2px solid #bae6fd;
-      margin-bottom: 6px;
-      cursor: pointer;
-      position: relative;
-    }
-    .chat-bubble-photo-wrap img {
-      width: 100%;
-      height: auto;
-      display: block;
-    }
-
+    /* モーダル関連 */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -766,7 +832,6 @@
       padding: 24px;
       color: #1e293b;
       overflow-y: auto;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.45);
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -778,22 +843,9 @@
       border-bottom: 2px solid #f1f5f9;
       padding-bottom: 12px;
     }
-    .modal-header-title {
-      font-size: 16px;
-      font-weight: 900;
-      color: #0f172a;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
+    .modal-header-title { font-size: 16px; font-weight: 900; color: #0f172a; }
 
-    .mem-tab-bar {
-      display: flex;
-      gap: 6px;
-      border-bottom: 2px solid #e2e8f0;
-      padding-bottom: 4px;
-      flex-wrap: wrap;
-    }
+    .mem-tab-bar { display: flex; gap: 6px; border-bottom: 2px solid #e2e8f0; padding-bottom: 4px; }
     .mem-tab-btn {
       padding: 7px 14px;
       border: none;
@@ -802,14 +854,8 @@
       font-weight: 800;
       color: #64748b;
       cursor: pointer;
-      border-radius: 10px 10px 0 0;
-      transition: all 0.15s;
     }
-    .mem-tab-btn.active {
-      color: #0284c7;
-      border-bottom: 2.5px solid #0284c7;
-      font-weight: 900;
-    }
+    .mem-tab-btn.active { color: #0284c7; border-bottom: 2.5px solid #0284c7; font-weight: 900; }
     .mem-tab-pane { display: none; flex-direction: column; gap: 10px; }
     .mem-tab-pane.active { display: flex; }
 
@@ -823,20 +869,7 @@
       padding: 6px 10px;
       gap: 8px;
     }
-    .mem-item-row:focus-within {
-      border-color: #0284c7;
-      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.12);
-      background: #ffffff;
-    }
-    .mem-input-text {
-      flex: 1;
-      border: none;
-      background: transparent;
-      font-size: 12.5px;
-      outline: none;
-      color: #1e293b;
-      font-family: inherit;
-    }
+    .mem-input-text { flex: 1; border: none; background: transparent; font-size: 12.5px; outline: none; }
     .btn-mem-clear {
       border: none;
       background: #e2e8f0;
@@ -845,13 +878,8 @@
       width: 18px;
       height: 18px;
       font-size: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       cursor: pointer;
-      transition: background 0.15s;
     }
-    .btn-mem-clear:hover { background: #cbd5e1; color: #0f172a; }
 
     .btn-save-memories-main {
       width: 100%;
@@ -863,15 +891,7 @@
       font-size: 13.5px;
       font-weight: 900;
       cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);
-      margin-top: 6px;
-      transition: all 0.15s;
     }
-    .btn-save-memories-main:hover { filter: brightness(1.08); transform: translateY(-1px); }
 
     .dict-item-row {
       display: flex;
@@ -882,8 +902,7 @@
       padding: 6px 10px;
       gap: 8px;
     }
-    .dict-from-input {
-      flex: 1.4;
+    .dict-from-input, .dict-to-input {
       border: 1px solid #cbd5e1;
       border-radius: 6px;
       padding: 4px 8px;
@@ -891,57 +910,8 @@
       background: #ffffff;
       outline: none;
     }
-    .dict-arrow {
-      color: #0284c7;
-      font-weight: 900;
-      font-size: 13px;
-    }
-    .dict-to-input {
-      flex: 1.1;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 12px;
-      background: #ffffff;
-      outline: none;
-    }
-
-    .guide-section-box {
-      background: #f8fafc;
-      border: 1.5px solid #e2e8f0;
-      border-radius: 16px;
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .guide-section-box.view { border-color: #bae6fd; background: #f0f9ff; }
-    .guide-section-box.edit { border-color: #fbcfe8; background: #fdf2f8; }
-    .guide-section-box.save { border-color: #bbf7d0; background: #f0fdf4; }
-    .guide-sec-title {
-      font-size: 13.5px;
-      font-weight: 900;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .guide-section-box.view .guide-sec-title { color: #0284c7; }
-    .guide-section-box.edit .guide-sec-title { color: #db2777; }
-    .guide-section-box.save .guide-sec-title { color: #15803d; }
-    .guide-sec-body {
-      font-size: 12px;
-      line-height: 1.65;
-      color: #334155;
-    }
-    .guide-kw-pill {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 11.5px;
-      margin-top: 4px;
-      line-height: 1.55;
-    }
+    .dict-from-input { flex: 1.4; }
+    .dict-to-input { flex: 1.1; }
 
     #photo-zoom-modal {
       position: fixed;
@@ -963,14 +933,12 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      pointer-events: auto;
     }
     .zoom-img {
       max-width: 88vw;
       max-height: 82vh;
       object-fit: contain;
       border-radius: 16px;
-      box-shadow: 0 10px 40px rgba(0,0,0,0.8);
       border: 2px solid rgba(255, 255, 255, 0.2);
     }
     .zoom-caption {
@@ -978,14 +946,13 @@
       color: #f1f5f9;
       font-size: 13px;
       font-weight: 800;
-      text-align: center;
     }
 
     @media print {
       body { background: white; color: black; }
       header, .book-control-bar, #photo-zoom-modal, .modal-overlay, .btn-action-top { display: none !important; }
       #viewer-main-area { display: block !important; padding: 0 !important; width: 100% !important; max-width: 100% !important; }
-      .spread-book-wrapper { height: auto !important; border: none !important; box-shadow: none !important; background: white !important; padding: 0 !important; }
+      .spread-book-wrapper { height: auto !important; border: none !important; box-shadow: none !important; background: white !important; }
       .page-pane-left, .page-pane-right { border: 1px solid #ccc !important; box-shadow: none !important; height: auto !important; page-break-inside: avoid; }
     }
   </style>
@@ -995,36 +962,61 @@
   <header>
     <div class="header-logo">
       <span id="header-logo-icon">🐾</span>
-      <span id="header-logo-title">クロちゃんの思い出アルバム ＆ バックアップ エディター</span>
-      <span class="badge" id="header-pkg-version">v1.4.2 対応</span>
+      <span id="header-logo-title">AIペットの思い出ビューワー ＆ エディター</span>
+      <span class="badge" id="header-pkg-version">v1.4.4 対応</span>
     </div>
 
     <div class="header-actions">
-      <button type="button" class="btn-action-top primary" id="btn-open-file">📁 バックアップを開く</button>
-      <input type="file" id="json-file-input" accept=".json" style="display: none;">
+      <!-- 2つの明確な入口ボタン（複数選択対応） -->
+      <button type="button" class="btn-action-top photo-mode-btn" id="btn-trigger-photo-archive">📸 高画質写真を取り込む（複数可）</button>
+      <input type="file" id="file-input-photo-archive" accept=".json" multiple style="display:none;">
 
-      <button type="button" class="btn-action-top save-btn" id="btn-save-package" style="display: none;">💾 スマホに戻す保存</button>
-      <button type="button" class="btn-action-top mem-btn" id="btn-open-mem-settings" style="display: none;">📌 記憶帳・設定</button>
-      <button type="button" class="btn-action-top guide-btn" id="btn-open-guide" style="display: none;">❓ ガイド</button>
+      <button type="button" class="btn-action-top backup-mode-btn" id="btn-trigger-pure-backup">📦 完全バックアップを開く</button>
+      <input type="file" id="file-input-pure-backup" accept=".json" style="display:none;">
+
+      <!-- アクションボタン（モードに応じて動的制御） -->
+      <button type="button" class="btn-action-top save-btn" id="btn-save-package" style="display:none;">💾 スマホに戻す保存</button>
+      <button type="button" class="btn-action-top save-btn" id="btn-export-all-photos" style="display:none; background:linear-gradient(135deg, #f97316, #ea580c); border-color:#fb923c;">📦 全写真を一括書き出し</button>
+      <button type="button" class="btn-action-top mem-btn" id="btn-open-mem-settings" style="display:none;">📌 記憶帳・設定</button>
+      <button type="button" class="btn-action-top guide-btn" id="btn-open-guide">❓ ガイド</button>
     </div>
   </header>
 
-  <div id="dropzone-container">
-    <div class="dropzone-card" id="dropzone-card">
-      <div class="dropzone-icon">🐾🦉📁</div>
-      <div class="dropzone-title">AIペットのバックアップファイル（JSON）をここにドロップ</div>
-      <div class="dropzone-desc">
-        スマホの設定画面で「📁 ファイル保存」したバックアップファイル（.json）、または<br>
-        「🧹 写真ストレージ安全お掃除」で保存した写真原本JSONを<br>
-        この枠内にドラッグ＆ドロップ、またはクリックして選択してくださいニャ！
+  <!-- 初期案内ポータル画面 -->
+  <div id="welcome-portal-container">
+    <div class="portal-hero-title">どちらのデータを開きますかニャ？🐾</div>
+    <div class="portal-hero-desc">
+      目的に応じて選んでください。PC内に写真は自動で永久蓄積され、スマホのデータとも完全に独立して保護されます！
+    </div>
+
+    <div class="portal-cards-duo">
+      <div class="portal-card photo" id="portal-card-photo">
+        <div class="portal-card-icon">📸🖼️</div>
+        <div class="portal-card-title">高画質写真アルバム原本を取り込む</div>
+        <div class="portal-card-desc">
+          スマホの設定で「🧹 安全お掃除」を実行した時の原本ファイルを取り込みます。<br><br>
+          <b>【新機能】</b>複数の原本ファイルをまとめて放り込むだけで、PC内に日付順で自動蓄積されます！毎回保存し直す必要はありません。<br>
+          （※スマホ復元はできないため、スマホの会話や設定を誤って壊す心配が絶対にありません）
+        </div>
+        <span class="portal-card-pill">ファイル名: AIペット_〇〇_高画質写真アルバム_...json（複数選択可）</span>
       </div>
-      <button type="button" class="btn-action-top primary" style="margin: 0 auto; padding: 10px 24px; font-size: 13.5px;">ファイルを選択する</button>
+
+      <div class="portal-card backup" id="portal-card-backup">
+        <div class="portal-card-icon">📦📖</div>
+        <div class="portal-card-title">完全バックアップを開く</div>
+        <div class="portal-card-desc">
+          スマホの設定で「📁 ファイル保存」した完全バックアップファイルを開きます。<br><br>
+          絵日記の推敲、会話ログの確認、記憶帳や音声辞書の編集を行い、スマホへ完全復元できます。
+        </div>
+        <span class="portal-card-pill">ファイル名: AIペット_〇〇_完全バックアップ_...json</span>
+      </div>
     </div>
   </div>
 
+  <!-- メイン表示エリア -->
   <main id="viewer-main-area">
     <div class="book-control-bar">
-      <div class="book-pager">
+      <div class="book-pager" id="book-pager-box">
         <button type="button" class="btn-nav-page" id="btn-prev-day">◀ 前の日</button>
         <select id="date-select-dropdown" class="date-dropdown-select"></select>
         <button type="button" class="btn-nav-page" id="btn-next-day">次の日 ▶</button>
@@ -1032,20 +1024,21 @@
 
       <div class="data-summary-pills">
         <span class="summary-pill" id="pill-summary-partner">相棒: <b>クロちゃん🐾</b></span>
+        <span class="summary-pill" id="pill-summary-mode">モード: <b>完全エディター</b></span>
         <span class="summary-pill" id="pill-summary-diary">絵日記: <b>0日分</b></span>
-        <span class="summary-pill" id="pill-summary-photos">写真プール: <b>0枚</b></span>
-        <span class="summary-pill" id="pill-summary-chats">総会話ログ: <b>0件</b></span>
-        <span class="summary-pill" id="pill-summary-filesize">ファイル容量: <b>0 KB</b></span>
-        <button type="button" class="btn-icon-sub" id="btn-print-page" title="アルバムの見開きを印刷またはPDFとして保存">🖨️ 印刷</button>
+        <span class="summary-pill" id="pill-summary-photos">写真: <b>0枚</b></span>
+        <span class="summary-pill" id="pill-summary-filesize">PC保管: <b>自動保存済</b></span>
+        <button type="button" class="btn-icon-sub" id="btn-print-page" title="見開きや写真を印刷またはPDFとして保存">🖨️ 印刷</button>
       </div>
     </div>
 
-    <div class="spread-book-wrapper">
+    <!-- モード①: 完全バックアップ時（見開き絵日記エディター） -->
+    <div class="spread-book-wrapper" id="spread-book-wrapper">
       <section class="page-pane-left" id="page-left">
         <div class="diary-page-header">
           <div class="diary-page-date">
             <span>📅</span>
-            <span id="diary-full-date-disp">2026年11月9日</span>
+            <span id="diary-full-date-disp">2026年11月25日</span>
           </div>
           <div class="diary-page-meta">
             <span id="diary-weather-disp">🌤️ 快晴</span>
@@ -1053,21 +1046,12 @@
           </div>
         </div>
 
-        <div class="diary-empty-card" id="diary-empty-view" style="display:none;">
-          <div class="diary-empty-icon" id="diary-empty-icon">🐾📖</div>
-          <div class="diary-empty-title" id="diary-empty-title">この日はまだ絵日記が書かれていませんニャ🐾</div>
-          <div class="diary-empty-desc">
-            右ページで会話ログを振り返ったり、下の入力欄でPCから直接日記を推敲してスマホに戻せますニャン♪
-          </div>
-        </div>
-
         <div id="diary-editor-view" style="display:flex; flex-direction:column; gap:10px; flex:1;">
-          <!-- 写真がある日用コンテナ -->
           <div class="diary-photo-duo-container" id="diary-photo-container">
-            <div class="photo-duo-left" id="diary-main-photo-box" title="クリックでフルサイズ拡大プレビュー">
+            <div class="photo-duo-left" id="diary-main-photo-box" title="クリックでフルサイズ拡大プレビュー（原本高画質優先）">
               <img src="" alt="メイン写真" id="diary-main-photo-img">
               <span class="photo-size-badge" id="main-photo-size-badge">24 KB</span>
-              <span class="photo-zoom-hint">🔍 拡大</span>
+              <span class="photo-zoom-hint">🔍 原本拡大</span>
               <button type="button" class="photo-detach-btn" id="btn-detach-main-photo">✕ 外す</button>
             </div>
 
@@ -1080,12 +1064,11 @@
             </div>
           </div>
 
-          <!-- ★ 写真なし日用スケッチカード（メインアプリと完全同期） -->
           <div class="diary-sketch-duo-container" id="diary-sketch-container" style="display:none;">
             <div class="sketch-art-box">
               <span class="sketch-icon-stamp" id="sketch-icon-stamp">🐾☀️</span>
               <div class="sketch-text-box">
-                <span class="sketch-title" id="sketch-title-text">🎨 クロのお絵描きスケッチ（クロ 筆）</span>
+                <span class="sketch-title" id="sketch-title-text">🎨 クロのお絵描きスケッチ</span>
                 <span class="sketch-subtitle" id="sketch-subtitle-text">『写真の代わりにクロが一生懸命お絵描きしたニャン♪』</span>
               </div>
             </div>
@@ -1120,8 +1103,25 @@
         <div class="chat-timeline-scroll" id="chat-timeline-scroll"></div>
       </section>
     </div>
+
+    <!-- モード②: 高画質写真アルバム時（PC大画面写真ギャラリー・永久蓄積） -->
+    <div class="photo-gallery-view-wrapper" id="photo-gallery-view-wrapper">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #334155; padding-bottom:12px; flex-wrap:wrap; gap:10px;">
+        <div>
+          <div style="font-size:18px; font-weight:900; color:#fdba74;" id="gallery-partner-title">📸 高画質写真アルバム（PC自動永久保存）</div>
+          <div style="font-size:12px; color:#94a3b8;">新しい原本JSONを画面にドラッグ＆ドロップするだけで自動合流します。不要な写真は写真右上の「✕」で個別削除できます。</div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <button type="button" class="btn-icon-sub" id="btn-clear-db-photos" style="color:#f87171; border-color:#7f1d1d;">🗑️ PCアルバム初期化</button>
+          <div style="font-size:13px; font-weight:900; color:#38bdf8;" id="gallery-total-photos-stat">総写真数: 0枚</div>
+        </div>
+      </div>
+
+      <div id="gallery-cards-flow" style="display:flex; flex-direction:column; gap:20px;"></div>
+    </div>
   </main>
 
+  <!-- 記憶帳・音声辞書・システム設定モーダル -->
   <div class="modal-overlay" id="mem-settings-modal">
     <div class="modal-window">
       <div class="modal-header-row">
@@ -1136,7 +1136,6 @@
         <button type="button" class="mem-tab-btn active" data-target="tab-memories">📌 記憶帳（絆・設定）</button>
         <button type="button" class="mem-tab-btn" data-target="tab-dictionary">🗣️ 音声認識辞書（言い換え）</button>
         <button type="button" class="mem-tab-btn" data-target="tab-settings">⚙️ 声・見た目の設定</button>
-        <button type="button" class="mem-tab-btn" data-target="tab-maint">🗄️ データ管理・過去の大掃除</button>
       </div>
 
       <div class="mem-tab-pane active" id="tab-memories">
@@ -1147,7 +1146,7 @@
         
         <div style="display:flex; gap:6px; margin-top:4px;">
           <input type="text" id="new-mem-input" placeholder="新しい記憶を追加（例: 趣味はドライブ）" style="flex:1; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; outline:none;">
-          <button type="button" class="btn-action-top primary" id="btn-add-memory" style="padding:6px 14px;">＋ 行を追加</button>
+          <button type="button" class="btn-action-top backup-mode-btn" id="btn-add-memory" style="padding:6px 14px;">＋ 行を追加</button>
         </div>
 
         <button type="button" class="btn-save-memories-main" id="btn-save-memories">
@@ -1169,7 +1168,7 @@
           <input type="text" id="new-dict-from" placeholder="誤認識される言葉（例: ジムニー, ジェミニ）" style="flex:1.4; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; outline:none;">
           <span style="color:#0284c7; font-weight:900;">➔</span>
           <input type="text" id="new-dict-to" placeholder="正しい言葉（例: Gemini）" style="flex:1.1; padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; outline:none;">
-          <button type="button" class="btn-action-top primary" id="btn-add-dict-row" style="padding:6px 12px; white-space:nowrap;">＋ 追加</button>
+          <button type="button" class="btn-action-top backup-mode-btn" id="btn-add-dict-row" style="padding:6px 12px; white-space:nowrap;">＋ 追加</button>
         </div>
 
         <button type="button" class="btn-save-memories-main" id="btn-save-dictionary">
@@ -1182,24 +1181,10 @@
         <div style="font-size:12px; color:#475569;">スマホアプリ本体の音声や見た目の設定内容です。</div>
         <div id="settings-view-grid" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px; font-size:12px;"></div>
       </div>
-
-      <div class="mem-tab-pane" id="tab-maint">
-        <div style="background:#fff7ed; border:1px solid #fed7aa; border-radius:12px; padding:12px; font-size:12px; color:#9a3412; line-height:1.55;">
-          <b>🗄️ 過去データの救済・大掃除:</b><br>
-          昔の未圧縮写真（100KB超）を自動検出し、画質そのまま約15〜20KBへスマート再圧縮します。<br>
-          ※現在のスマホは自動圧縮が効いているため、<b>日常の運用では基本的にこの操作は不要です</b>。
-        </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; padding:12px;">
-          <div>
-            <div style="font-size:12.5px; font-weight:900; color:#0f172a;">未圧縮写真（100KB超）の一括軽量化</div>
-            <div style="font-size:11px; color:#64748b;" id="maint-uncompressed-status">点検中…</div>
-          </div>
-          <button type="button" class="btn-action-top" id="btn-run-recompress" style="background:#ea580c; border-color:#c2410c; color:#ffffff;">⚡ 軽量化を実行</button>
-        </div>
-      </div>
     </div>
   </div>
 
+  <!-- ガイドモーダル -->
   <div class="modal-overlay" id="guide-modal">
     <div class="modal-window">
       <div class="modal-header-row">
@@ -1211,68 +1196,22 @@
       </div>
 
       <div style="font-size:12.5px; line-height:1.6; color:#475569;">
-        本ツールは、スマホのAIペット（クロちゃん・シロくん・将来の仲間たち）が保存したバックアップデータを、PCの大画面で**「見る（ビューワー）」**そして**「直す（エディター）」**ための専用環境ですニャン🐾
+        本ツールは、スマホのAIペット（クロちゃん・シロくん）のデータを安全・快適に扱うための専用環境ですニャン🐾
       </div>
 
-      <div class="guide-section-box save">
-        <div class="guide-sec-title">📱💻 スマホとPCの写真連携＆軽量化の安心手順</div>
-        <div class="guide-sec-body">
-          スマホの容量を快適に保ちながら、PCで高画質写真をずっと大切に残すための標準的な手順です：<br><br>
-          1. <b>スマホが重くなったら（4MB警告など）</b>:<br>
-             スマホの設定画面から「🧹 写真ストレージ安全お掃除」を実行します。<br>
-             ➔ 自動的に『高画質写真アルバム原本（JSON）』がダウンロードされ、スマホ内の写真は3〜5KBに極小化されて空き容量が劇的に回復します！<br><br>
-          2. <b>PCで高画質写真を保存・鑑賞</b>:<br>
-             ダウンロードされた原本JSONをPCに送り、このビューワーで開きます。<br>
-             ➔ PCの大画面で、綺麗な高画質スナップ写真を鑑賞・印刷・PDF保存できます。<br><br>
-          3. <b>スマホから後日バックアップを読み込んでも安心（高画質保護）</b>:<br>
-             後日、スマホで軽量化されたデータ（3〜5KB）をPCビューワーに読み込ませても、<b>PC側の高画質写真は自動保護され、絶対に荒い写真で上書きされません</b>。<br><br>
-          4. <b>PCで日記や音声辞書を直してスマホに戻す</b>:<br>
-             PCで日記や記憶、音声言い換え辞書を推敲したら「💾 スマホに戻す保存」を押し、スマホの設定で「📁 ファイル読込」を行えば、<b>スマホでおしゃべりした最新の会話ログを一切消さずに、日記と記憶・辞書だけが安全に合流更新</b>されます！
-        </div>
-      </div>
-
-      <div class="guide-section-box view">
-        <div class="guide-sec-title">① 思い出アルバムを見る（ビューワー機能）</div>
-        <div class="guide-sec-body">
-          ・<b>日付をめくる</b>: 上部の「◀ 前の日 / 次の日 ▶」やプルダウンで過去の思い出ページを開きます。<br>
-          ・<b>写真を大画面で鑑賞</b>: 写真をクリックすると全画面フルサイズで綺麗に拡大プレビューされます。<br>
-          ・<b>写真がない日のスケッチ</b>: 写真のない日は、クロちゃんやシロくんが描いた手描きスケッチイラストが温かく表示されます。<br>
-          ・<b>印刷 / PDF保存</b>: 右上の「🖨️ 印刷」を押すと、見開きレイアウトのまま紙やPDFへ美しく出力できます。
-        </div>
-      </div>
-
-      <div class="guide-section-box edit">
-        <div class="guide-sec-title">② 日記や記憶・音声辞書を直す（エディター機能）</div>
-        <div class="guide-sec-body">
-          ・<b>【絵日記の推敲】</b>: メイン画面の左ページで、過去の日記本文や相棒のひとことを直接キーボードで手直しできます。スナップ写真一覧の「✕」を押すと不要な写真を1枚ずつ整理できます。<br>
-          ・<b>【記憶帳 ＆ 音声辞書】</b>: 右上の「📌 記憶帳・設定」を開くと、パートナーとの大切な記憶や、マイクの誤変換言い換え辞書をじっくり編集・更新できます。
-        </div>
-      </div>
-
-      <div class="guide-section-box view">
-        <div class="guide-sec-title">③ スマホでの話しかけキーワード（お散歩・遊び）</div>
-        <div class="guide-sec-body">
-          スマホに話しかける時に迷ったら「<b>何ができるの？</b>」と聞くだけで、可愛い声で教えてくれます🐾<br>
-          <div class="guide-kw-pill">
-            <b>🐾 なかよしモード（遊び・絆）:</b><br>
-            ・しりとり（「しりとりしよ！」）<br>
-            ・なぞなぞ（「なぞなぞ出して」「クイズしよ」）<br>
-            ・お散歩探検（「お散歩ミッションちょうだい！」）<br>
-            ・肉球うらない（「今日の運勢は？」「占って」）<br>
-            ・現在地確認（「いまどこ？」「ここどこ？」※即座にGPS測位）
-          </div>
-          <div class="guide-kw-pill" style="margin-top:6px;">
-            <b>👓 おてつだいモード（案内・散策）:</b><br>
-            ・近くの公園（「近くの公園探して」「散歩コース」）<br>
-            ・カフェ・休憩（「休憩できるカフェ」「冷たいもの飲みたい」）<br>
-            ・グルメ（「ラーメン」「焼肉」「お腹すいた」）<br>
-            ・最新ニュース（「ニュース教えて」「大谷翔平の話題」）
-          </div>
-        </div>
+      <div style="background:#fff7ed; border:1.5px solid #fed7aa; border-radius:14px; padding:12px 14px; font-size:12px; line-height:1.6; color:#9a3412;">
+        <b>📸 高画質写真アルバム（PC自動永久保存）:</b><br>
+        スマホで「🧹 安全お掃除」した時に保存される高画質写真の退避原本を、画面にドラッグ＆ドロップするだけで自動合流します。<br>
+        PCの巨大ストレージ（IndexedDB）に自動で永久保存されるため、毎回再保存する必要がありません。<br>
+        写真右上の「✕」を押すと、不要な写真や重複写真をPCアルバムから個別に削除できます。<br><br>
+        <b>📦 完全バックアップ（ブルー）:</b><br>
+        スマホで「📁 ファイル保存」した全データです。日記の推敲や記憶の編集を行い、「💾 スマホに戻す保存」でスマホへ完全復元できます！<br>
+        写真をクリックすると、保管されている高解像度の原本写真を優先してフルスクリーン大画面表示します！
       </div>
     </div>
   </div>
 
+  <!-- 写真フルサイズ拡大モーダル -->
   <div id="photo-zoom-modal">
     <div class="zoom-content">
       <img src="" alt="写真拡大プレビュー" class="zoom-img" id="zoom-img">
@@ -1283,22 +1222,115 @@
   <script src="version.js"></script>
   <script>
     /* ==========================================================================
-       バックアップデータ解析・エディター＆高画質保護エンジン (v1.4.2)
+       IndexedDB 自動永続蓄積アルバム ＆ バックアップ推敲エンジン (v1.4.4 Rev.6)
        ========================================================================== */
-    let gPackageData = null;
+    const DB_NAME = 'AIPet_PhotoAlbum_DB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'photos';
+
+    let gDB = null;
+    let gPackageData = null; // 完全バックアップ時用
+    let gActiveMode = 'photo_archive'; // デフォルトは写真アルバム
     let gSortedDateKeys = [];
     let gCurrentDateKey = null;
 
-    const fileInput = document.getElementById('json-file-input');
-    const dropzoneCard = document.getElementById('dropzone-card');
-    const dropzoneContainer = document.getElementById('dropzone-container');
-    const viewerMainArea = document.getElementById('viewer-main-area');
+    // IndexedDB の初期化
+    function openPhotoDB() {
+      return new Promise((resolve, reject) => {
+        if (gDB) { resolve(gDB); return; }
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(STORE_NAME)) {
+            const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+            store.createIndex('dateKey', 'dateKey', { unique: false });
+          }
+        };
+        req.onsuccess = (e) => {
+          gDB = e.target.result;
+          resolve(gDB);
+        };
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
 
-    const btnOpenFile = document.getElementById('btn-open-file');
+    // 写真レコードの一意ID生成（重複排除用）
+    function generatePhotoId(dateKey, base64Str) {
+      let hash = 0;
+      const len = Math.min(base64Str.length, 256);
+      for (let i = 0; i < len; i++) {
+        hash = ((hash << 5) - hash) + base64Str.charCodeAt(i);
+        hash |= 0;
+      }
+      return `${dateKey}_${base64Str.length}_${Math.abs(hash)}`;
+    }
+
+    async function savePhotosToDB(photosArray) {
+      const db = await openPhotoDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        photosArray.forEach(p => {
+          store.put(p);
+        });
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function loadAllPhotosFromDB() {
+      const db = await openPhotoDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    // 単一写真の削除（PCアルバム個別メンテナンス）
+    async function deleteSinglePhotoFromDB(id) {
+      const db = await openPhotoDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.delete(id);
+        req.onsuccess = () => resolve();
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function clearAllPhotosInDB() {
+      const db = await openPhotoDB();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.clear();
+        req.onsuccess = () => resolve();
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    const welcomePortal = document.getElementById('welcome-portal-container');
+    const viewerMainArea = document.getElementById('viewer-main-area');
+    const spreadBookWrapper = document.getElementById('spread-book-wrapper');
+    const photoGalleryWrapper = document.getElementById('photo-gallery-view-wrapper');
+
+    const fileInputPhoto = document.getElementById('file-input-photo-archive');
+    const fileInputBackup = document.getElementById('file-input-pure-backup');
+
+    const btnTriggerPhoto = document.getElementById('btn-trigger-photo-archive');
+    const btnTriggerBackup = document.getElementById('btn-trigger-pure-backup');
+    const portalCardPhoto = document.getElementById('portal-card-photo');
+    const portalCardBackup = document.getElementById('portal-card-backup');
+
     const btnSavePackage = document.getElementById('btn-save-package');
+    const btnExportAllPhotos = document.getElementById('btn-export-all-photos');
     const btnOpenMemSettings = document.getElementById('btn-open-mem-settings');
     const btnOpenGuide = document.getElementById('btn-open-guide');
     const btnPrintPage = document.getElementById('btn-print-page');
+    const btnClearDBPhotos = document.getElementById('btn-clear-db-photos');
 
     const guideModal = document.getElementById('guide-modal');
     const btnCloseGuide = document.getElementById('btn-close-guide');
@@ -1317,8 +1349,6 @@
     const btnSaveDictionary = document.getElementById('btn-save-dictionary');
 
     const settingsViewGrid = document.getElementById('settings-view-grid');
-    const maintUncompressedStatus = document.getElementById('maint-uncompressed-status');
-    const btnRunRecompress = document.getElementById('btn-run-recompress');
 
     const dateDropdown = document.getElementById('date-select-dropdown');
     const btnPrevDay = document.getElementById('btn-prev-day');
@@ -1328,8 +1358,6 @@
     const zoomImg = document.getElementById('zoom-img');
     const zoomCaption = document.getElementById('zoom-caption');
 
-    const diaryEmptyView = document.getElementById('diary-empty-view');
-    const diaryEditorView = document.getElementById('diary-editor-view');
     const diaryTextInput = document.getElementById('diary-content-input');
     const diaryCommentInput = document.getElementById('diary-comment-input');
     const diaryCharCounter = document.getElementById('diary-char-counter');
@@ -1344,204 +1372,320 @@
     const btnSketchUpload = document.getElementById('btn-sketch-upload-trigger');
     const sketchPhotoInput = document.getElementById('sketch-photo-input');
 
-    btnOpenFile.onclick = () => fileInput.click();
-    dropzoneCard.onclick = () => fileInput.click();
+    // トリガー紐付け
+    btnTriggerPhoto.onclick = () => fileInputPhoto.click();
+    portalCardPhoto.onclick = () => fileInputPhoto.click();
+    btnTriggerBackup.onclick = () => fileInputBackup.click();
+    portalCardBackup.onclick = () => fileInputBackup.click();
 
-    fileInput.onchange = (e) => {
+    fileInputPhoto.onchange = (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length > 0) handleIncomingFiles(files, 'photo_archive');
+    };
+    fileInputBackup.onchange = (e) => {
       const file = e.target.files?.[0];
-      if (file) handleFile(file);
+      if (file) handleIncomingFiles([file], 'backup');
     };
 
-    ['dragenter', 'dragover'].forEach(name => {
-      dropzoneCard.addEventListener(name, (e) => {
-        e.preventDefault(); e.stopPropagation();
-        dropzoneCard.classList.add('dragover');
-      }, false);
-    });
-    ['dragleave', 'drop'].forEach(name => {
-      dropzoneCard.addEventListener(name, (e) => {
-        e.preventDefault(); e.stopPropagation();
-        dropzoneCard.classList.remove('dragover');
-      }, false);
-    });
-    dropzoneCard.addEventListener('drop', (e) => {
-      const file = e.dataTransfer.files?.[0];
-      if (file) handleFile(file);
-    }, false);
+    // ドラッグ＆ドロップ対応（画面全体どこでもドロップ可能）
+    ['dragenter', 'dragover'].forEach(n => window.addEventListener(n, e => { e.preventDefault(); }));
+    ['dragleave', 'drop'].forEach(n => window.addEventListener(n, e => { e.preventDefault(); }));
 
-    function handleFile(file) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const json = JSON.parse(e.target.result);
-          loadBackupPackage(json, file.name);
-        } catch (err) {
-          alert("JSONファイルの解析に失敗しましたニャ: " + err.message);
-        }
-      };
-      reader.readAsText(file);
-    }
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const files = Array.from(e.dataTransfer.files || []);
+      if (files.length > 0) {
+        handleIncomingFiles(files, 'photo_archive');
+      }
+    });
 
     function calcBase64KB(base64Str) {
       if (!base64Str || typeof base64Str !== 'string') return 0;
-      const len = base64Str.length;
-      return Math.round((len * 0.75) / 1024);
+      return Math.round((base64Str.length * 0.75) / 1024);
     }
-
     function formatKBDisplay(kb) {
       if (kb >= 1024) return (kb / 1024).toFixed(2) + " MB";
       return kb + " KB";
     }
 
-    function calcTotalPackageKB(pkg) {
-      try {
-        const jsonStr = JSON.stringify(pkg);
-        return Math.round(new Blob([jsonStr]).size / 1024);
-      } catch(e) { return 0; }
-    }
-
-    function isProperDiaryItem(diary) {
-      if (!diary || !diary.content) return false;
-      const txt = diary.content.trim();
-      if (txt.includes("今日はおやびんと写真を見せ合って楽しかったニャン♪") && txt.length < 50) return false;
-      if (txt.includes("今日は助手と写真を見せ合って楽しかったホ！") && txt.length < 50) return false;
-      return (txt.length >= 30);
-    }
-
-    function mergeWithHighResProtection(newPkg, existingPkg) {
-      if (!existingPkg || !newPkg) return newPkg;
-
-      if (Array.isArray(newPkg.diaries) && Array.isArray(existingPkg.diaries)) {
-        newPkg.diaries.forEach(newD => {
-          const oldD = existingPkg.diaries.find(d => d.dateKey === newD.dateKey);
-          if (oldD && oldD.photo && newD.photo) {
-            const oldKB = calcBase64KB(oldD.photo);
-            const newKB = calcBase64KB(newD.photo);
-            if (oldKB > 20 && newKB < oldKB * 0.6) {
-              newD.photo = oldD.photo;
-            }
-          } else if (oldD && oldD.photo && !newD.photo) {
-            newD.photo = oldD.photo;
-          }
-        });
-      }
-
-      if (newPkg.dailyPhotoPools && existingPkg.dailyPhotoPools) {
-        for (const poolKey in newPkg.dailyPhotoPools) {
-          const newArr = newPkg.dailyPhotoPools[poolKey];
-          const oldArr = existingPkg.dailyPhotoPools[poolKey];
-          if (Array.isArray(newArr) && Array.isArray(oldArr)) {
-            newArr.forEach((newP, idx) => {
-              if (oldArr[idx] && oldArr[idx].base64) {
-                const oldKB = calcBase64KB(oldArr[idx].base64);
-                const newKB = calcBase64KB(newP.base64);
-                if (oldKB > 20 && newKB < oldKB * 0.6) {
-                  newP.base64 = oldArr[idx].base64;
-                }
-              }
-            });
-          }
-        }
-      }
-
-      return newPkg;
-    }
-
-    // ★【動的キャラクター情報抽出】2者択一を完全撤廃し、メタ情報から動的解決
     function getPackageCharacterMeta(pkg) {
-      const cId = pkg.characterId || pkg.settings?.activeCharacter || 'kuro';
-      const cName = pkg.characterName || (cId === 'shiro' ? 'シロ' : (cId === 'kuro' ? 'クロ' : cId));
-      const cTitle = pkg.characterTitle || (cId === 'shiro' ? 'ホウ博士' : (cId === 'kuro' ? 'クロちゃん' : cName));
-      const ownerCall = pkg.ownerCall || (cId === 'shiro' ? '助手' : 'おやびん');
-      const icon = (cId === 'shiro') ? '🦉' : ((cId === 'kuro') ? '🐾' : '✨');
-
+      const cId = pkg?.characterId || pkg?.settings?.activeCharacter || 'kuro';
+      const cName = pkg?.characterName || (cId === 'shiro' ? 'シロ' : 'クロ');
+      const cTitle = pkg?.characterTitle || (cId === 'shiro' ? 'ホウ博士' : 'クロちゃん');
+      const ownerCall = pkg?.ownerCall || (cId === 'shiro' ? '助手' : 'おやびん');
+      const icon = (cId === 'shiro') ? '🦉' : '🐾';
       return { id: cId, name: cName, title: cTitle, ownerCall, icon };
     }
 
-    function loadBackupPackage(pkg, filename) {
-      if (!pkg || typeof pkg !== 'object') {
-        alert("有効なバックアップファイルではありませんニャ。");
+    // 複数ファイルの読み込みと安全判定
+    async function handleIncomingFiles(files, intendedMode) {
+      let addedPhotoCount = 0;
+
+      for (const file of files) {
+        try {
+          const text = await file.text();
+          const json = JSON.parse(text);
+          const isPureBackup = (json.format === 'kuro_pure_data_package_v3') || (json.diaries && json.memories && json.settings);
+
+          if (isPureBackup && intendedMode === 'backup') {
+            gActiveMode = 'backup';
+            gPackageData = json;
+            setupBackupModeUI();
+            return;
+          }
+
+          // 写真原本またはバックアップから写真プールを抽出
+          if (json.dailyPhotoPools) {
+            const photosToStore = [];
+            for (let k in json.dailyPhotoPools) {
+              const cleanK = k.replace(/^kuro_daily_photos_(?:[a-z0-9]+_)?/, '');
+              if (/^\d{4}-\d{2}-\d{2}$/.test(cleanK)) {
+                const arr = json.dailyPhotoPools[k] || [];
+                arr.forEach(p => {
+                  if (p && p.base64) {
+                    photosToStore.push({
+                      id: generatePhotoId(cleanK, p.base64),
+                      dateKey: cleanK,
+                      base64: p.base64,
+                      comment: p.comment || "",
+                      time: p.time || "",
+                      timestamp: p.timestamp || Date.now()
+                    });
+                  }
+                });
+              }
+            }
+            if (photosToStore.length > 0) {
+              await savePhotosToDB(photosToStore);
+              addedPhotoCount += photosToStore.length;
+            }
+          }
+        } catch(err) {
+          console.warn("ファイル読み込みエラー:", file.name, err);
+        }
+      }
+
+      gActiveMode = 'photo_archive';
+      await renderPermanentPhotoGallery();
+
+      if (addedPhotoCount > 0) {
+        alert(`✅ ${addedPhotoCount}枚の写真を取り込み、PC内に自動保存しましたニャ！🐾\n（※毎回再保存する必要はありません）`);
+      }
+    }
+
+    // 起動時の初期化：PCのDBに写真があれば自動展開
+    window.addEventListener('DOMContentLoaded', async () => {
+      try {
+        const storedPhotos = await loadAllPhotosFromDB();
+        if (storedPhotos && storedPhotos.length > 0) {
+          gActiveMode = 'photo_archive';
+          await renderPermanentPhotoGallery();
+        }
+      } catch(e) {
+        console.warn("IndexedDB 初期化スキップ:", e);
+      }
+    });
+
+    // 写真ギャラリー描画（IndexedDBから全件取得して描画）
+    async function renderPermanentPhotoGallery() {
+      welcomePortal.style.display = 'none';
+      viewerMainArea.style.display = 'flex';
+      spreadBookWrapper.style.display = 'none';
+      photoGalleryWrapper.style.display = 'flex';
+
+      btnSavePackage.style.display = 'none';
+      btnExportAllPhotos.style.display = 'flex';
+      btnOpenMemSettings.style.display = 'none';
+      document.getElementById('book-pager-box').style.display = 'none';
+
+      document.getElementById('pill-summary-mode').innerHTML = `モード: <b style="color:#fdba74;">📸 PC永久アルバム</b>`;
+
+      const allPhotos = await loadAllPhotosFromDB();
+      const container = document.getElementById('gallery-cards-flow');
+      container.innerHTML = '';
+
+      // 日付ごとにグルーピング
+      const groupMap = new Map();
+      let totalKB = 0;
+      allPhotos.forEach(p => {
+        if (!groupMap.has(p.dateKey)) groupMap.set(p.dateKey, []);
+        groupMap.get(p.dateKey).push(p);
+        totalKB += calcBase64KB(p.base64);
+      });
+
+      const sortedDates = Array.from(groupMap.keys()).sort().reverse();
+      document.getElementById('gallery-total-photos-stat').textContent = `総写真数: ${allPhotos.length}枚 (${formatKBDisplay(totalKB)})`;
+      document.getElementById('pill-summary-photos').innerHTML = `写真: <b>${allPhotos.length}枚</b>`;
+      document.getElementById('pill-summary-filesize').innerHTML = `容量: <b>${formatKBDisplay(totalKB)}</b>`;
+
+      if (allPhotos.length === 0) {
+        container.innerHTML = `
+          <div style="text-align:center; padding:60px 20px; color:#94a3b8; font-size:14px; font-weight:700;">
+            PC内に保存されている写真はありませんニャ。<br>スマホでお掃除した原本ファイルを画面にドラッグ＆ドロップしてください🐾
+          </div>
+        `;
         return;
       }
 
-      if (gPackageData) {
-        pkg = mergeWithHighResProtection(pkg, gPackageData);
+      sortedDates.forEach(dateKey => {
+        const photos = groupMap.get(dateKey) || [];
+        const card = document.createElement('div');
+        card.className = 'gallery-day-card';
+
+        let dayKB = 0;
+        photos.forEach(p => { dayKB += calcBase64KB(p.base64); });
+
+        card.innerHTML = `
+          <div class="gallery-day-header">
+            <span class="gallery-day-title">📅 ${dateKey}（${photos.length}枚）</span>
+            <span style="font-size:12px; color:#94a3b8; font-weight:700;">合計容量: ${formatKBDisplay(dayKB)}</span>
+          </div>
+          <div class="gallery-grid-row"></div>
+        `;
+
+        const row = card.querySelector('.gallery-grid-row');
+        photos.forEach((p, idx) => {
+          const pKB = calcBase64KB(p.base64);
+          const wrap = document.createElement('div');
+          wrap.className = 'gallery-item-wrap';
+          wrap.title = `写真 ${idx + 1} (${formatKBDisplay(pKB)}) - クリックで大画面拡大`;
+          wrap.innerHTML = `
+            <img src="${p.base64}" alt="写真" class="gallery-item-img">
+            <span class="snap-size-badge" style="bottom:6px;left:6px;">${formatKBDisplay(pKB)}</span>
+            <button type="button" class="btn-gallery-del" title="この写真をPCアルバムから削除">✕</button>
+          `;
+
+          // 拡大プレビュー
+          wrap.onclick = (e) => {
+            if (e.target.classList.contains('btn-gallery-del')) return;
+            openZoom(p.base64, `📸 ${dateKey} の原本スナップ写真 (${formatKBDisplay(pKB)})`);
+          };
+
+          // ★ 個別削除ボタンのイベントハンドリング
+          const delBtn = wrap.querySelector('.btn-gallery-del');
+          delBtn.onclick = async (e) => {
+            e.stopPropagation();
+            const ok = window.confirm(`【写真の個別削除】\n${dateKey} のこの写真（${formatKBDisplay(pKB)}）をPCアルバムから削除しますかニャ？`);
+            if (ok) {
+              await deleteSinglePhotoFromDB(p.id);
+              await renderPermanentPhotoGallery();
+            }
+          };
+
+          row.appendChild(wrap);
+        });
+
+        container.appendChild(card);
+      });
+    }
+
+    // 全写真一括書き出し（バックアップ用）
+    btnExportAllPhotos.onclick = async () => {
+      const allPhotos = await loadAllPhotosFromDB();
+      if (allPhotos.length === 0) {
+        alert("書き出す写真がありませんニャ。");
+        return;
       }
 
-      gPackageData = pkg;
+      const pools = {};
+      allPhotos.forEach(p => {
+        const k = `kuro_daily_photos_${p.dateKey}`;
+        if (!pools[k]) pools[k] = [];
+        pools[k].push({
+          base64: p.base64,
+          comment: p.comment,
+          time: p.time,
+          timestamp: p.timestamp,
+          dateKey: p.dateKey
+        });
+      });
 
       const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
-      const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const pad = n => String(n).padStart(2, '0');
+      const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
 
-      if (Array.isArray(pkg.diaries)) {
-        pkg.diaries = pkg.diaries.map(d => {
-          let comment = d.partnerComment || d.kuroComment || "";
-          if (comment.includes("今日もおやびんと一緒で最高に幸せな一日だった")) comment = "";
-          d.partnerComment = comment;
-          d.kuroComment = comment;
-          return d;
-        });
+      const exportPkg = {
+        format: "kuro_photo_archive_v2",
+        characterId: "kuro",
+        characterName: "クロ",
+        characterTitle: "クロちゃん",
+        exportedAt: now.toLocaleString('ja-JP'),
+        dailyPhotoPools: pools
+      };
+
+      const blob = new Blob([JSON.stringify(exportPkg, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `AIペット_全期間統合_高画質写真アルバム_${ymd}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      alert(`【一括書き出し完了】\n全${allPhotos.length}枚の統合アルバムJSONを書き出しましたニャ！🐾`);
+    };
+
+    // PCアルバム初期化
+    btnClearDBPhotos.onclick = async () => {
+      const ok = window.confirm("⚠️ 本当にPC内に保存されている全写真アルバムを消去（リセット）しますかニャ？\n（※消去する前に『全写真を一括書き出し』でバックアップすることをおすすめします）");
+      if (ok) {
+        const doubleCheck = window.prompt("確認のため「削除」と入力してくださいニャ:");
+        if (doubleCheck === "削除") {
+          await clearAllPhotosInDB();
+          alert("PCアルバムを初期化しましたニャ。");
+          await renderPermanentPhotoGallery();
+        }
       }
+    };
+
+    // 完全バックアップ（エディターモード）UI展開
+    function setupBackupModeUI() {
+      welcomePortal.style.display = 'none';
+      viewerMainArea.style.display = 'flex';
+      spreadBookWrapper.style.display = 'flex';
+      photoGalleryWrapper.style.display = 'none';
+
+      btnSavePackage.style.display = 'flex';
+      btnExportAllPhotos.style.display = 'none';
+      btnOpenMemSettings.style.display = 'flex';
+      document.getElementById('book-pager-box').style.display = 'flex';
+
+      const pkg = gPackageData;
+      const meta = getPackageCharacterMeta(pkg);
+
+      document.getElementById('header-logo-icon').textContent = meta.icon;
+      document.getElementById('header-logo-title').textContent = `${meta.title}の思い出ビューワー ＆ エディター`;
+      document.getElementById('pill-summary-mode').innerHTML = `モード: <b style="color:#7dd3fc;">📦 完全エディター</b>`;
 
       const dateSet = new Set();
-      if (Array.isArray(pkg.diaries)) {
-        pkg.diaries.forEach(d => { if (d.dateKey) dateSet.add(d.dateKey); });
-      }
       if (pkg.dailyPhotoPools) {
         Object.keys(pkg.dailyPhotoPools).forEach(k => {
           const cleanK = k.replace(/^kuro_daily_photos_(?:[a-z0-9]+_)?/, '');
           if (/^\d{4}-\d{2}-\d{2}$/.test(cleanK)) dateSet.add(cleanK);
         });
       }
-      if (pkg.dailyChatLogs) {
-        Object.keys(pkg.dailyChatLogs).forEach(k => {
-          const cleanK = k.replace(/^kuro_daily_logs_(?:[a-z0-9]+_)?/, '');
-          if (/^\d{4}-\d{2}-\d{2}$/.test(cleanK)) dateSet.add(cleanK);
-        });
+      if (Array.isArray(pkg.diaries)) {
+        pkg.diaries.forEach(d => { if (d && d.dateKey) dateSet.add(d.dateKey); });
       }
 
       gSortedDateKeys = Array.from(dateSet).sort().reverse();
-      if (gSortedDateKeys.length === 0) gSortedDateKeys.push(todayKey);
+      if (gSortedDateKeys.length === 0) {
+        const now = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        gSortedDateKeys.push(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
+      }
+      gCurrentDateKey = gSortedDateKeys[0];
 
-      const meta = getPackageCharacterMeta(pkg);
-
-      let initialKey = gSortedDateKeys[0];
-      const hasContentOrPhoto = (k) => {
-        const d = (pkg.diaries || []).find(item => item.dateKey === k);
-        if (isProperDiaryItem(d)) return true;
-        const pool = pkg.dailyPhotoPools ? (pkg.dailyPhotoPools[`kuro_daily_photos_${meta.id}_${k}`] || pkg.dailyPhotoPools[`kuro_daily_photos_${k}`]) : null;
-        return (pool && pool.length > 0) || (d && !!d.photo);
-      };
-
-      const foundInitial = gSortedDateKeys.find(k => hasContentOrPhoto(k));
-      if (foundInitial) initialKey = foundInitial;
-      gCurrentDateKey = initialKey;
-
-      dropzoneContainer.style.display = 'none';
-      viewerMainArea.style.display = 'flex';
-      btnSavePackage.style.display = 'flex';
-      btnOpenMemSettings.style.display = 'flex';
-      btnOpenGuide.style.display = 'flex';
-
-      const currentVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.4.2";
-      const verTag = document.getElementById('header-pkg-version');
-      if (verTag) verTag.textContent = `${currentVer} （${pkg.exportedAt || 'バックアップ'}）`;
-
-      // ヘッダータイトルの動的更新
-      document.getElementById('header-logo-icon').textContent = meta.icon;
-      document.getElementById('header-logo-title').textContent = `${meta.title}の思い出アルバム ＆ バックアップ エディター`;
-
-      updateSummaryPills();
       buildDateDropdown();
       renderCurrentSpread();
-      renderMemoriesAndSettingsUI();
+      updateBackupSummaryPills();
     }
 
-    function updateSummaryPills() {
+    function updateBackupSummaryPills() {
       const pkg = gPackageData;
+      if (!pkg) return;
       const meta = getPackageCharacterMeta(pkg);
-      const diaryCount = Array.isArray(pkg.diaries) ? pkg.diaries.length : 0;
 
       let photoCount = 0;
       let totalPhotoKB = 0;
@@ -1552,82 +1696,46 @@
             arr.forEach(p => { totalPhotoKB += calcBase64KB(p.base64); });
           }
         });
-      } else if (Array.isArray(pkg.diaries)) {
-        pkg.diaries.forEach(d => {
-          if (d && d.photo) {
-            photoCount++;
-            totalPhotoKB += calcBase64KB(d.photo);
-          }
-        });
       }
 
-      let chatCount = 0;
-      if (pkg.dailyChatLogs) {
-        Object.values(pkg.dailyChatLogs).forEach(arr => {
-          if (Array.isArray(arr)) chatCount += arr.length;
-        });
-      } else if (Array.isArray(pkg.recentLogs)) {
-        chatCount = pkg.recentLogs.length;
-      }
-
-      const totalKB = calcTotalPackageKB(pkg);
+      const diaryCount = Array.isArray(pkg.diaries) ? pkg.diaries.length : 0;
+      const totalKB = Math.round(new Blob([JSON.stringify(pkg)]).size / 1024);
 
       document.getElementById('pill-summary-partner').innerHTML = `相棒: <b>${meta.title} ${meta.icon}</b>`;
       document.getElementById('pill-summary-diary').innerHTML = `絵日記: <b>${diaryCount}日分</b>`;
-      document.getElementById('pill-summary-photos').innerHTML = `写真プール: <b>${photoCount}枚 (${formatKBDisplay(totalPhotoKB)})</b>`;
-      document.getElementById('pill-summary-chats').innerHTML = `総会話ログ: <b>${chatCount}件</b>`;
-      document.getElementById('pill-summary-filesize').innerHTML = `ファイル容量: <b>${formatKBDisplay(totalKB)}</b>`;
+      document.getElementById('pill-summary-photos').innerHTML = `写真: <b>${photoCount}枚 (${formatKBDisplay(totalPhotoKB)})</b>`;
+      document.getElementById('pill-summary-filesize').innerHTML = `容量: <b>${formatKBDisplay(totalKB)}</b>`;
     }
 
     function buildDateDropdown() {
       dateDropdown.innerHTML = '';
-      const meta = getPackageCharacterMeta(gPackageData);
-
       gSortedDateKeys.forEach((key, idx) => {
         const opt = document.createElement('option');
         opt.value = key;
-
-        const diary = (gPackageData.diaries || []).find(d => d.dateKey === key);
-        const hasDiary = isProperDiaryItem(diary);
-        const poolKey = meta.id === 'kuro' ? `kuro_daily_photos_${key}` : `kuro_daily_photos_${meta.id}_${key}`;
-        const pool = gPackageData.dailyPhotoPools ? (gPackageData.dailyPhotoPools[poolKey] || gPackageData.dailyPhotoPools[`kuro_daily_photos_${key}`]) : null;
-        const hasPhotos = (pool && pool.length > 0) || (diary && !!diary.photo);
-        const fullDate = diary?.fullDate || key;
-
-        let icon = '💬';
-        if (hasDiary) icon = '📖';
-        else if (hasPhotos) icon = '📷';
-
-        opt.textContent = `${icon} ${fullDate} ${idx === 0 ? '（最新）' : ''}`;
+        opt.textContent = `📅 ${key} ${idx === 0 ? '（最新）' : ''}`;
         dateDropdown.appendChild(opt);
       });
-
       dateDropdown.value = gCurrentDateKey;
-      dateDropdown.onchange = (e) => {
-        gCurrentDateKey = e.target.value;
-        renderCurrentSpread();
-      };
+      dateDropdown.onchange = e => { gCurrentDateKey = e.target.value; renderCurrentSpread(); };
 
       btnPrevDay.onclick = () => {
-        const curIdx = gSortedDateKeys.indexOf(gCurrentDateKey);
-        if (curIdx < gSortedDateKeys.length - 1) {
-          gCurrentDateKey = gSortedDateKeys[curIdx + 1];
+        const idx = gSortedDateKeys.indexOf(gCurrentDateKey);
+        if (idx < gSortedDateKeys.length - 1) {
+          gCurrentDateKey = gSortedDateKeys[idx + 1];
           dateDropdown.value = gCurrentDateKey;
           renderCurrentSpread();
         }
       };
-
       btnNextDay.onclick = () => {
-        const curIdx = gSortedDateKeys.indexOf(gCurrentDateKey);
-        if (curIdx > 0) {
-          gCurrentDateKey = gSortedDateKeys[curIdx - 1];
+        const idx = gSortedDateKeys.indexOf(gCurrentDateKey);
+        if (idx > 0) {
+          gCurrentDateKey = gSortedDateKeys[idx - 1];
           dateDropdown.value = gCurrentDateKey;
           renderCurrentSpread();
         }
       };
     }
 
-    // ★【動的マルチキャラクター対応】スケッチカード・コメントラベルを動的レンダリング
     function renderCurrentSpread() {
       const curIdx = gSortedDateKeys.indexOf(gCurrentDateKey);
       btnPrevDay.disabled = (curIdx >= gSortedDateKeys.length - 1);
@@ -1637,17 +1745,11 @@
       const meta = getPackageCharacterMeta(pkg);
 
       let diary = (pkg.diaries || []).find(d => d.dateKey === gCurrentDateKey);
-      const hasProperDiary = isProperDiaryItem(diary);
-
       const dateDisp = document.getElementById('diary-full-date-disp');
       const weatherDisp = document.getElementById('diary-weather-disp');
       const tempDisp = document.getElementById('diary-temp-disp');
-      const photoImg = document.getElementById('diary-main-photo-img');
-      const photoBox = document.getElementById('diary-main-photo-box');
-      const duoRightHeaderText = document.getElementById('duo-right-header-text');
-      const snapGridBox = document.getElementById('snap-grid-box');
 
-      dateDisp.textContent = diary?.fullDate || `${gCurrentDateKey}`;
+      dateDisp.textContent = diary?.fullDate || gCurrentDateKey;
       weatherDisp.textContent = `🌤️ ${diary?.weather || '快晴'}`;
       tempDisp.textContent = `🌡️ ${diary?.temperature || '22'}℃`;
 
@@ -1655,26 +1757,20 @@
       diaryCharCounter.textContent = `${diaryTextInput.value.length} 文字`;
       diaryCommentInput.value = diary?.partnerComment || diary?.kuroComment || "";
 
-      const commentLabel = document.getElementById('diary-comment-label');
-      if (commentLabel) {
-        commentLabel.textContent = `${meta.icon} ${meta.title}のひとこと:`;
-      }
+      document.getElementById('diary-comment-label').textContent = `${meta.icon} ${meta.title}のひとこと:`;
 
       const poolKey = meta.id === 'kuro' ? `kuro_daily_photos_${gCurrentDateKey}` : `kuro_daily_photos_${meta.id}_${gCurrentDateKey}`;
-      if (!pkg.dailyPhotoPools) pkg.dailyPhotoPools = {};
-      if (!pkg.dailyPhotoPools[poolKey] && pkg.dailyPhotoPools[`kuro_daily_photos_${gCurrentDateKey}`]) {
-        pkg.dailyPhotoPools[poolKey] = pkg.dailyPhotoPools[`kuro_daily_photos_${gCurrentDateKey}`];
-      }
-      if (!pkg.dailyPhotoPools[poolKey]) pkg.dailyPhotoPools[poolKey] = [];
-      let photos = pkg.dailyPhotoPools[poolKey];
+      let photos = (pkg.dailyPhotoPools && (pkg.dailyPhotoPools[poolKey] || pkg.dailyPhotoPools[`kuro_daily_photos_${gCurrentDateKey}`])) || [];
 
       if (diary?.photo && !photos.some(p => p.base64 === diary.photo)) {
-        photos.unshift({ base64: diary.photo, comment: "メイン写真", time: "12:00" });
+        photos.unshift({ base64: diary.photo, comment: "メイン写真" });
       }
 
       const hasPhotos = (photos.length > 0 || !!diary?.photo);
+      const photoImg = document.getElementById('diary-main-photo-img');
+      const photoBox = document.getElementById('diary-main-photo-box');
+      const snapGridBox = document.getElementById('snap-grid-box');
 
-      // 写真有無によるコンテナ表示切替
       if (hasPhotos) {
         diaryPhotoContainer.style.display = 'flex';
         diarySketchContainer.style.display = 'none';
@@ -1684,246 +1780,101 @@
           photoImg.src = mainPhotoBase64;
           photoImg.style.display = 'block';
           btnDetachPhoto.style.display = 'block';
-          photoBox.onclick = () => openZoom(mainPhotoBase64, `📖 ${dateDisp.textContent} の思い出写真`);
+
+          // ★ 高解像度原本優先フルスクリーン連動
+          photoBox.onclick = () => {
+            // 写真プール内から原本を探す（容量が大きい方の原本を優先してフルスクリーン表示）
+            let bestPhotoSrc = mainPhotoBase64;
+            if (photos.length > 0) {
+              const matchedOriginal = photos.find(p => p.base64 && calcBase64KB(p.base64) >= calcBase64KB(mainPhotoBase64));
+              if (matchedOriginal) bestPhotoSrc = matchedOriginal.base64;
+            }
+            openZoom(bestPhotoSrc, `📖 ${dateDisp.textContent} の高解像度原本写真 (${formatKBDisplay(calcBase64KB(bestPhotoSrc))})`);
+          };
 
           const mainKB = calcBase64KB(mainPhotoBase64);
           mainPhotoSizeBadge.style.display = 'block';
-          mainPhotoSizeBadge.textContent = `${formatKBDisplay(mainKB)}${mainKB > 100 ? ' ⚠️ 未圧縮' : ''}`;
-          mainPhotoSizeBadge.classList.toggle('is-large', mainKB > 100);
+          mainPhotoSizeBadge.textContent = `${formatKBDisplay(mainKB)}`;
         } else {
-          photoImg.src = '';
           photoImg.style.display = 'none';
           btnDetachPhoto.style.display = 'none';
           mainPhotoSizeBadge.style.display = 'none';
-          photoBox.onclick = null;
         }
 
         btnDetachPhoto.onclick = (e) => {
           e.stopPropagation();
-          if (diary) {
-            diary.photo = null;
-            renderCurrentSpread();
-          }
+          if (diary) { diary.photo = null; renderCurrentSpread(); }
         };
 
-        let dayPhotosTotalKB = 0;
-        photos.forEach(p => { dayPhotosTotalKB += calcBase64KB(p.base64); });
-        duoRightHeaderText.textContent = `📷 スナップ一覧（${photos.length}枚 / 計${formatKBDisplay(dayPhotosTotalKB)}）`;
         snapGridBox.innerHTML = '';
-
-        photos.forEach((p, pIdx) => {
-          const isSelected = (mainPhotoBase64 === p.base64);
+        photos.forEach((p, idx) => {
           const pKB = calcBase64KB(p.base64);
-          const isLarge = (pKB > 100);
-
           const item = document.createElement('div');
-          item.className = `snap-grid-item ${isSelected ? 'is-selected' : ''}`;
-          item.title = `写真 ${pIdx + 1} (${formatKBDisplay(pKB)})${isLarge ? ' ⚠️容量大' : ''}（クリックでメイン写真に切替）`;
+          item.className = `snap-grid-item ${mainPhotoBase64 === p.base64 ? 'is-selected' : ''}`;
           item.innerHTML = `
             <img src="${p.base64}" alt="スナップ" class="snap-grid-img">
-            <span class="snap-size-badge ${isLarge ? 'is-large' : ''}">${formatKBDisplay(pKB)}${isLarge ? '⚠️' : ''}</span>
-            <button type="button" class="btn-snap-del" title="この写真を削除">✕</button>
+            <span class="snap-size-badge">${formatKBDisplay(pKB)}</span>
+            <button type="button" class="btn-snap-del">✕</button>
           `;
 
+          // クリックでメイン写真に切り替え
           item.onclick = (e) => {
             if (e.target.classList.contains('btn-snap-del')) return;
-            if (diary) {
-              diary.photo = p.base64;
-              renderCurrentSpread();
-            } else {
-              if (!pkg.diaries) pkg.diaries = [];
-              pkg.diaries.push({
-                dateKey: gCurrentDateKey,
-                fullDate: dateDisp.textContent,
-                weather: '快晴',
-                temperature: 22,
-                content: '',
-                partnerComment: '',
-                kuroComment: '',
-                photo: p.base64,
-                timestamp: Date.now()
-              });
-              renderCurrentSpread();
-            }
+            if (diary) { diary.photo = p.base64; renderCurrentSpread(); }
           };
 
+          // 写真削除
           item.querySelector('.btn-snap-del').onclick = (e) => {
             e.stopPropagation();
-            const isOk = window.confirm(`写真 ${pIdx + 1} (${formatKBDisplay(pKB)}) を思い出から削除しますかニャ？\n（※削除すると空き容量が ${formatKBDisplay(pKB)} 増えます）`);
-            if (isOk) {
-              photos.splice(pIdx, 1);
-              if (diary && diary.photo === p.base64) {
-                diary.photo = photos.length > 0 ? photos[0].base64 : null;
-              }
-              updateSummaryPills();
+            if (window.confirm("この写真を削除しますかニャ？")) {
+              photos.splice(idx, 1);
+              if (diary && diary.photo === p.base64) diary.photo = photos.length > 0 ? photos[0].base64 : null;
+              updateBackupSummaryPills();
               renderCurrentSpread();
             }
           };
-
           snapGridBox.appendChild(item);
         });
       } else {
-        // 写真がない日は可愛い手描きスケッチカードを表示
         diaryPhotoContainer.style.display = 'none';
         diarySketchContainer.style.display = 'flex';
-
-        const weather = diary?.weather || '快晴';
-        const sketchIcon = (meta.id === 'shiro')
-          ? (weather === '快晴' ? '🦉☀️' : (weather === '雨' ? '🦉🌧️' : '🦉🔭'))
-          : (weather === '快晴' ? '🐾☀️' : (weather === '雨' ? '🐾☔' : '🐾🌸'));
-
-        sketchIconStamp.textContent = sketchIcon;
-        sketchTitleText.textContent = (meta.id === 'shiro')
-          ? `🎨 本日の観測スケッチ（${meta.title} 筆）`
-          : `🎨 ${meta.name}のお絵描きスケッチ（${meta.name} 筆）`;
-
-        sketchSubtitleText.textContent = (meta.id === 'shiro')
-          ? `『今日は写真の代わりにボクがスケッチを描いたホ！』`
-          : `『写真の代わりに${meta.name}が一生懸命お絵描きしたニャン♪』`;
+        sketchIconStamp.textContent = meta.id === 'shiro' ? '🦉☀️' : '🐾☀️';
+        sketchTitleText.textContent = `🎨 ${meta.name}のお絵描きスケッチ`;
+        sketchSubtitleText.textContent = `『写真の代わりに${meta.name}が一生懸命お絵描きしたニャン♪』`;
       }
 
-      // 未作成案内の制御
-      if (!hasProperDiary) {
-        diaryEmptyView.style.display = 'flex';
-        document.getElementById('diary-empty-icon').textContent = `${meta.icon}📖`;
-        document.getElementById('diary-empty-title').textContent = `この日はまだ${meta.title}の記録が書かれていません`;
-      } else {
-        diaryEmptyView.style.display = 'none';
-      }
-      diaryEditorView.style.display = 'flex';
-
-      // 会話ログの描画
       const chatScroll = document.getElementById('chat-timeline-scroll');
-      const chatTitle = document.getElementById('chat-day-title');
-      const chatBadge = document.getElementById('chat-count-badge');
       chatScroll.innerHTML = '';
-
       const chatKey = meta.id === 'kuro' ? `kuro_daily_logs_${gCurrentDateKey}` : `kuro_daily_logs_${meta.id}_${gCurrentDateKey}`;
-      let logs = (pkg.dailyChatLogs && pkg.dailyChatLogs[chatKey]) ? pkg.dailyChatLogs[chatKey] : [];
-      if (logs.length === 0 && pkg.dailyChatLogs && pkg.dailyChatLogs[`kuro_daily_logs_${gCurrentDateKey}`]) {
-        logs = pkg.dailyChatLogs[`kuro_daily_logs_${gCurrentDateKey}`];
-      }
+      let logs = (pkg.dailyChatLogs && (pkg.dailyChatLogs[chatKey] || pkg.dailyChatLogs[`kuro_daily_logs_${gCurrentDateKey}`])) || [];
 
-      if (logs.length === 0 && pkg.recentLogs && gCurrentDateKey === gSortedDateKeys[0]) {
-        logs = pkg.recentLogs;
-      }
-
-      chatTitle.textContent = `${dateDisp.textContent} の会話`;
-      chatBadge.textContent = `${logs.length} 件の会話`;
+      document.getElementById('chat-day-title').textContent = `${dateDisp.textContent} の会話`;
+      document.getElementById('chat-count-badge').textContent = `${logs.length} 件の会話`;
 
       if (logs.length === 0) {
-        chatScroll.innerHTML = `
-          <div style="text-align:center;color:#94a3b8;padding:40px 10px;font-size:13px;font-weight:700;">
-            ${meta.icon} この日の保存された会話ログはありません
-          </div>
-        `;
+        chatScroll.innerHTML = `<div style="text-align:center;color:#94a3b8;padding:40px 10px;font-size:13px;">${meta.icon} 保存された会話ログはありません</div>`;
       } else {
         logs.forEach(item => {
           const row = document.createElement('div');
           row.className = `chat-row ${item.role === 'model' ? 'model' : 'user'}`;
-
-          const timeSpan = document.createElement('span');
-          timeSpan.className = 'chat-meta-time';
-          const partnerDisplayName = `${meta.title}${meta.icon}`;
-          timeSpan.textContent = `${item.role === 'model' ? partnerDisplayName : meta.ownerCall} (${item.time || ''})`;
-          row.appendChild(timeSpan);
-
-          if (item.photoUrl) {
-            const chatPhotoKB = calcBase64KB(item.photoUrl);
-            const isLarge = (chatPhotoKB > 100);
-            const imgWrap = document.createElement('div');
-            imgWrap.className = 'chat-bubble-photo-wrap';
-            imgWrap.innerHTML = `
-              <img src="${item.photoUrl}" alt="写真">
-              <span class="snap-size-badge ${isLarge ? 'is-large' : ''}" style="bottom:4px;left:4px;">${formatKBDisplay(chatPhotoKB)}${isLarge ? '⚠️' : ''}</span>
-            `;
-            imgWrap.onclick = () => openZoom(item.photoUrl, `📸 送信されたお写真 (${formatKBDisplay(chatPhotoKB)})`);
-            row.appendChild(imgWrap);
-          }
-
-          const bubble = document.createElement('div');
-          bubble.className = 'chat-bubble';
-          bubble.textContent = item.text || '';
-          row.appendChild(bubble);
-
+          row.innerHTML = `
+            <span class="chat-meta-time">${item.role === 'model' ? meta.title : meta.ownerCall} (${item.time || ''})</span>
+            <div class="chat-bubble">${item.text || ''}</div>
+          `;
           chatScroll.appendChild(row);
         });
       }
     }
-
-    btnSketchUpload.onclick = () => sketchPhotoInput.click();
-
-    sketchPhotoInput.onchange = (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-
-      const reader = new FileReader();
-      reader.onload = (evt) => {
-        const base64 = evt.target.result;
-        const pkg = gPackageData;
-        const meta = getPackageCharacterMeta(pkg);
-        const poolKey = meta.id === 'kuro' ? `kuro_daily_photos_${gCurrentDateKey}` : `kuro_daily_photos_${meta.id}_${gCurrentDateKey}`;
-
-        if (!pkg.dailyPhotoPools) pkg.dailyPhotoPools = {};
-        if (!pkg.dailyPhotoPools[poolKey]) pkg.dailyPhotoPools[poolKey] = [];
-
-        pkg.dailyPhotoPools[poolKey].push({
-          base64: base64,
-          comment: "アルバムで追加した写真",
-          time: "12:00",
-          timestamp: Date.now()
-        });
-
-        let diary = (pkg.diaries || []).find(d => d.dateKey === gCurrentDateKey);
-        if (diary) {
-          diary.photo = base64;
-        } else {
-          if (!pkg.diaries) pkg.diaries = [];
-          pkg.diaries.push({
-            dateKey: gCurrentDateKey,
-            fullDate: document.getElementById('diary-full-date-disp').textContent,
-            weather: '快晴',
-            temperature: 22,
-            content: '',
-            partnerComment: '',
-            kuroComment: '',
-            photo: base64,
-            timestamp: Date.now()
-          });
-        }
-
-        updateSummaryPills();
-        renderCurrentSpread();
-      };
-      reader.readAsDataURL(file);
-      sketchPhotoInput.value = '';
-    };
 
     diaryTextInput.oninput = () => {
       const pkg = gPackageData;
       if (!pkg) return;
       if (!pkg.diaries) pkg.diaries = [];
       let diary = pkg.diaries.find(d => d.dateKey === gCurrentDateKey);
-      if (!diary) {
-        diary = {
-          dateKey: gCurrentDateKey,
-          fullDate: document.getElementById('diary-full-date-disp').textContent,
-          weather: '快晴',
-          temperature: 22,
-          content: diaryTextInput.value,
-          partnerComment: '',
-          kuroComment: '',
-          photo: null,
-          timestamp: Date.now()
-        };
-        pkg.diaries.push(diary);
-      } else {
-        diary.content = diaryTextInput.value;
-      }
+      if (diary) diary.content = diaryTextInput.value;
       diaryCharCounter.textContent = `${diaryTextInput.value.length} 文字`;
     };
 
-    // ★ partnerComment と kuroComment 双方に完全反映
     diaryCommentInput.oninput = () => {
       const pkg = gPackageData;
       if (!pkg) return;
@@ -1942,20 +1893,16 @@
     }
     zoomModal.onclick = () => zoomModal.classList.remove('is-open');
 
-    const openGuideModal = () => guideModal.classList.add('is-open');
-    const closeGuideModal = () => guideModal.classList.remove('is-open');
-    btnOpenGuide.onclick = openGuideModal;
-    btnCloseGuide.onclick = closeGuideModal;
-    guideModal.onclick = (e) => { if (e.target.id === 'guide-modal') closeGuideModal(); };
+    btnOpenGuide.onclick = () => guideModal.classList.add('is-open');
+    btnCloseGuide.onclick = () => guideModal.classList.remove('is-open');
+    guideModal.onclick = e => { if (e.target.id === 'guide-modal') guideModal.classList.remove('is-open'); };
 
-    const openMemSettingsModal = () => {
+    btnOpenMemSettings.onclick = () => {
       renderMemoriesAndSettingsUI();
       memSettingsModal.classList.add('is-open');
     };
-    const closeMemSettingsModal = () => memSettingsModal.classList.remove('is-open');
-    btnOpenMemSettings.onclick = openMemSettingsModal;
-    btnCloseMemSettings.onclick = closeMemSettingsModal;
-    memSettingsModal.onclick = (e) => { if (e.target.id === 'mem-settings-modal') closeMemSettingsModal(); };
+    btnCloseMemSettings.onclick = () => memSettingsModal.classList.remove('is-open');
+    memSettingsModal.onclick = e => { if (e.target.id === 'mem-settings-modal') memSettingsModal.classList.remove('is-open'); };
 
     document.querySelectorAll('.mem-tab-btn').forEach(btn => {
       btn.onclick = () => {
@@ -1971,87 +1918,42 @@
       if (!pkg) return;
       const meta = getPackageCharacterMeta(pkg);
 
-      const memTitle = document.getElementById('mem-modal-title');
-      if (memTitle) memTitle.textContent = `${meta.title}の記憶帳 ＆ 音声辞書 ＆ システム設定`;
-
       const memSaveBtnText = document.getElementById('btn-save-memories-text');
-      if (memSaveMemBtnText) memSaveBtnText.textContent = `${meta.title}の記憶の変更を保存するニャ！`;
+      if (memSaveBtnText) memSaveBtnText.textContent = `${meta.title}の記憶の変更を保存するニャ！`;
 
       memoriesContainer.innerHTML = '';
-      const memories = Array.isArray(pkg.memories) ? pkg.memories : [];
-      memories.forEach((mem, idx) => {
+      (pkg.memories || []).forEach(mem => {
         const row = document.createElement('div');
         row.className = 'mem-item-row';
         row.innerHTML = `
-          <input type="text" class="mem-input-text" value="${mem}" data-idx="${idx}" placeholder="記憶を入力（空欄にして保存すると削除されます）">
-          <button type="button" class="btn-mem-clear" title="空欄にする" tabindex="-1">✕</button>
+          <input type="text" class="mem-input-text" value="${mem}">
+          <button type="button" class="btn-mem-clear">✕</button>
         `;
-        const inp = row.querySelector('.mem-input-text');
-        row.querySelector('.btn-mem-clear').onclick = () => {
-          inp.value = '';
-          inp.focus();
-        };
+        row.querySelector('.btn-mem-clear').onclick = () => row.remove();
         memoriesContainer.appendChild(row);
       });
 
       dictItemsContainer.innerHTML = '';
-      const dictList = Array.isArray(pkg.customDictionary) ? pkg.customDictionary : [
-        { from: "ジムニー, ジェミニ, じぇみに", to: "Gemini" },
-        { from: "チャットGPT, ちゃっとじーぴーてぃー", to: "ChatGPT" },
-        { from: "ボイスボックス, ぼいすぼっくす", to: "VOICEVOX" },
-        { from: "まんほーる, マンニアル, まんはーる", to: "マンホール" }
-      ];
-
-      dictList.forEach((item, idx) => {
+      (pkg.customDictionary || []).forEach(item => {
         const row = document.createElement('div');
         row.className = 'dict-item-row';
         row.innerHTML = `
-          <input type="text" class="dict-from-input" value="${item.from || ''}" placeholder="誤認識される言葉（カンマ区切り）">
-          <span class="dict-arrow">➔</span>
-          <input type="text" class="dict-to-input" value="${item.to || ''}" placeholder="変換後">
-          <button type="button" class="btn-mem-clear btn-dict-del" title="このルールを削除" tabindex="-1">✕</button>
+          <input type="text" class="dict-from-input" value="${item.from || ''}">
+          <span style="color:#0284c7;font-weight:900;">➔</span>
+          <input type="text" class="dict-to-input" value="${item.to || ''}">
+          <button type="button" class="btn-mem-clear">✕</button>
         `;
-        row.querySelector('.btn-dict-del').onclick = () => {
-          row.remove();
-        };
+        row.querySelector('.btn-mem-clear').onclick = () => row.remove();
         dictItemsContainer.appendChild(row);
       });
 
       const s = pkg.settings || {};
-      const themeLabelMap = {
-        'normal': '🌸 ノーマル（サクラピンク）',
-        'dark': '🌙 ナイトダーク（漆黒ネイビー）',
-        'mint': '🍃 フォレスト（ボタニカルミント）',
-        'pop': '🍊 キャンディ（陽だまりアプリコット）'
-      };
-      const curThemeText = themeLabelMap[s.theme] || s.theme || '🌸 ノーマル（サクラピンク）';
-
       settingsViewGrid.innerHTML = `
-        <div><b>パートナー:</b> ${meta.icon} ${meta.title}</div>
-        <div><b>VoiceVox話者:</b> ${s.speakerId || '10'}</div>
+        <div><b>相棒:</b> ${meta.icon} ${meta.title}</div>
+        <div><b>声のID:</b> ${s.speakerId || '10'}</div>
         <div><b>話速:</b> ${s.voiceRate || '1.05'}</div>
-        <div><b>ボタン音声:</b> ${s.buttonFeedback || 'voice'}</div>
-        <div><b>タイマー音:</b> ${s.timerSound || 'bell'}</div>
-        <div style="grid-column: span 2;"><b>カラーテーマ:</b> ${curThemeText}</div>
-        <div><b>紹介件数:</b> ニュース${s.newsCount || '2'}件 / お店${s.spotCount || '2'}件</div>
-        <div style="grid-column: span 2;"><b>自宅座標:</b> ${s.homeCoords || '東村山市（デフォルト）'}</div>
+        <div><b>テーマ:</b> ${s.theme || 'normal'}</div>
       `;
-
-      let uncompressedCount = 0;
-      if (pkg.dailyPhotoPools) {
-        Object.values(pkg.dailyPhotoPools).forEach(arr => {
-          if (Array.isArray(arr)) {
-            arr.forEach(p => { if (calcBase64KB(p.base64) > 100) uncompressedCount++; });
-          }
-        });
-      }
-      if (uncompressedCount > 0) {
-        maintUncompressedStatus.innerHTML = `<span style="color:#ef4444;font-weight:bold;">⚠️ 100KB超の写真が ${uncompressedCount} 枚見つかりました</span>`;
-        btnRunRecompress.disabled = false;
-      } else {
-        maintUncompressedStatus.innerHTML = `<span style="color:#16a34a;font-weight:bold;">✅ すべての写真が20KB以下に軽量化されています（お掃除不要）</span>`;
-        btnRunRecompress.disabled = true;
-      }
     }
 
     btnAddMemory.onclick = () => {
@@ -2065,128 +1967,51 @@
 
     btnSaveMemories.onclick = () => {
       const inputs = memoriesContainer.querySelectorAll('.mem-input-text');
-      const updatedMemories = [];
-      inputs.forEach(inp => {
-        const val = inp.value.trim();
-        if (val) updatedMemories.push(val);
-      });
-      gPackageData.memories = updatedMemories;
-      renderMemoriesAndSettingsUI();
-      alert("記憶を更新・保存しましたニャン！📌✨\n（空欄にした項目は綺麗に整理されました）");
+      const list = [];
+      inputs.forEach(inp => { const v = inp.value.trim(); if (v) list.push(v); });
+      gPackageData.memories = list;
+      alert("記憶帳を更新しましたニャ！📌");
     };
 
     btnAddDictRow.onclick = () => {
-      const fromVal = newDictFrom.value.trim();
-      const toVal = newDictTo.value.trim();
-      if (!fromVal || !toVal) {
-        alert("変換前と変換後の両方を入力してくださいニャ！");
-        return;
-      }
-      const row = document.createElement('div');
-      row.className = 'dict-item-row';
-      row.innerHTML = `
-        <input type="text" class="dict-from-input" value="${fromVal}">
-        <span class="dict-arrow">➔</span>
-        <input type="text" class="dict-to-input" value="${toVal}">
-        <button type="button" class="btn-mem-clear btn-dict-del" title="このルールを削除" tabindex="-1">✕</button>
-      `;
-      row.querySelector('.btn-dict-del').onclick = () => row.remove();
-      dictItemsContainer.appendChild(row);
-      newDictFrom.value = '';
-      newDictTo.value = '';
+      const f = newDictFrom.value.trim(), t = newDictTo.value.trim();
+      if (!f || !t) return;
+      if (!Array.isArray(gPackageData.customDictionary)) gPackageData.customDictionary = [];
+      gPackageData.customDictionary.push({ from: f, to: t });
+      newDictFrom.value = ''; newDictTo.value = '';
+      renderMemoriesAndSettingsUI();
     };
 
     btnSaveDictionary.onclick = () => {
       const rows = dictItemsContainer.querySelectorAll('.dict-item-row');
-      const updatedDict = [];
+      const list = [];
       rows.forEach(r => {
         const f = r.querySelector('.dict-from-input')?.value.trim();
         const t = r.querySelector('.dict-to-input')?.value.trim();
-        if (f && t) {
-          updatedDict.push({ from: f, to: t });
-        }
+        if (f && t) list.push({ from: f, to: t });
       });
-      gPackageData.customDictionary = updatedDict;
-      alert(`音声言い換え辞書（${updatedDict.length}項目）を保存しましたニャン！🗣️✨\n上の「💾 スマホに戻す保存」を押してスマホに読み込ませれば、即座に反映されます！`);
-    };
-
-    async function compressBase64Image(base64Str, maxDimension = 320, quality = 0.50) {
-      if (!base64Str || typeof base64Str !== 'string' || !base64Str.startsWith('data:image')) return base64Str;
-      return new Promise(resolve => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.width, h = img.height;
-          if (w > maxDimension || h > maxDimension) {
-            if (w > h) { h = Math.round((h * maxDimension) / w); w = maxDimension; }
-            else { w = Math.round((w * maxDimension) / h); h = maxDimension; }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w; canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        };
-        img.onerror = () => resolve(base64Str);
-        img.src = base64Str;
-      });
-    }
-
-    btnRunRecompress.onclick = async () => {
-      if (!gPackageData) return;
-      btnRunRecompress.disabled = true;
-      btnRunRecompress.textContent = "圧縮中…";
-
-      const pkg = gPackageData;
-      if (pkg.dailyPhotoPools) {
-        for (const poolKey in pkg.dailyPhotoPools) {
-          const arr = pkg.dailyPhotoPools[poolKey];
-          if (Array.isArray(arr)) {
-            for (let i = 0; i < arr.length; i++) {
-              if (arr[i] && arr[i].base64 && calcBase64KB(arr[i].base64) > 100) {
-                arr[i].base64 = await compressBase64Image(arr[i].base64, 320, 0.48);
-              }
-            }
-          }
-        }
-      }
-      if (Array.isArray(pkg.diaries)) {
-        for (const d of pkg.diaries) {
-          if (d && d.photo && calcBase64KB(d.photo) > 100) {
-            d.photo = await compressBase64Image(d.photo, 320, 0.48);
-          }
-        }
-      }
-
-      btnRunRecompress.textContent = "⚡ 軽量化を実行";
-      updateSummaryPills();
-      renderCurrentSpread();
-      renderMemoriesAndSettingsUI();
-      alert("未圧縮写真の軽量化が完了しましたニャン！🐾");
+      gPackageData.customDictionary = list;
+      alert("音声認識辞書を保存しましたニャ！🗣️");
     };
 
     btnSavePackage.onclick = () => {
       if (!gPackageData) return;
-
       const now = new Date();
-      const pad = (n) => String(n).padStart(2, '0');
+      const pad = n => String(n).padStart(2, '0');
       const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
       const hm = `${pad(now.getHours())}${pad(now.getMinutes())}`;
       const meta = getPackageCharacterMeta(gPackageData);
-      const filename = `AIペット_${meta.title}_編集済_${ymd}_${hm}.json`;
+      const filename = `AIペット_${meta.title}_完全バックアップ_編集済_${ymd}_${hm}.json`;
 
       gPackageData.exportedAt = now.toLocaleString('ja-JP');
-
       const blob = new Blob([JSON.stringify(gPackageData, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
-      alert(`【保存完了】\n「${filename}」を書き出しました！\n\nスマホの設定画面で「📁 ファイル読込」からこのファイルを選ぶと、推敲した日記・記憶・音声認識辞書がそのまま反映されます！\n（※スマホ側でおしゃべりした最新の会話ログは安全に保護され、消えることはありません！）`);
+      alert(`【完全バックアップ保存完了】\n「${filename}」を書き出しました！\n\nスマホの設定画面で「📁 ファイル読込」からこのファイルを選ぶと、推敲した絵日記・記憶・音声辞書がスマホへ完全に復元されますニャ！`);
     };
 
     btnPrintPage.onclick = () => window.print();
