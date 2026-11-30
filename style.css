@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.12] 右下⌨️ボタン絶対サイズ防護壁（スマホ横長引き伸ばし完全阻止）・変身ボタン上最適フローティング配置・旧残骸完全非表示・上部ヘッダー保護 */
+/* [稼働Ver 作業版 Rev.13] おしゃべり頻度セグメント対応・会社GPS座標設定UI整合・右下⌨️ボタン絶対サイズ防護壁・上部ヘッダー保護 */
 
 /* ==========================================================================
    新・4大カラーテーマ完全定義 ＆ 端末外観（ライト=白 / ダーク=黒）自動追従
@@ -202,7 +202,6 @@ html, body {
   display: none !important;
 }
 
-/* ★ 旧入力バーの残骸を物理的に完全消去 */
 .text-input-bar {
   display: none !important;
 }
@@ -212,7 +211,7 @@ html, body {
    ========================================================================== */
 .top-header {
   width: 100%;
-  flex-shrink: 0 !important; /* キーボード展開時でも1ミリも潰れない */
+  flex-shrink: 0 !important;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -490,7 +489,6 @@ html, body {
   border-radius: 14px;
   border: 1.5px solid #cbd5e1;
   background: #f8fafc;
-  /* ★ iOS Safari勝手ズーム防止基準（16px厳守） */
   font-size: 16px !important;
   color: #0f172a;
   outline: none !important;
@@ -799,7 +797,6 @@ html, body {
   100% { opacity: 0; transform: translateX(-50%) scale(1.4) translateY(-40px); }
 }
 
-/* ★ スタイリッシュで優美な深呼吸・佇まいアニメーション */
 .pet-avatar-wrapper.is-idling #cat-stage-box:not(.cat-stage-flip) { animation: catStageBreathe 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
 @keyframes catStageBreathe {
   0%, 100% { transform: scale(var(--cat-scale, 0.95), var(--cat-scale, 0.95)) translateY(0); }
@@ -1153,7 +1150,6 @@ html, body {
 .pose-thinking-active #pose-thinking { display: block !important; }
 .pose-happy-active #pose-happy { display: block !important; }
 
-/* ★ 瞳の中心軸固定瞬き：待機・お話し・考え中の全ポーズで自然な瞬きを同期 */
 .cat-eye-blink {
   transform-box: fill-box !important;
   transform-origin: center center !important;
@@ -1178,7 +1174,6 @@ html, body {
   transform: scaleY(0.08) !important;
 }
 
-/* モード連動装飾（メガネ・帽子） */
 .is-char-kuro:not(.is-assistant-mode) #cat-vector-accessories { display: none !important; }
 .is-char-kuro.is-assistant-mode #cat-vector-accessories { display: block !important; }
 .is-char-kuro.is-assistant-mode #vec-acc-glasses,
@@ -1188,10 +1183,6 @@ html, body {
 .is-char-shiro #vec-acc-glasses { display: block !important; }
 .is-char-shiro:not(.is-assistant-mode) #vec-acc-hat { display: none !important; }
 .is-char-shiro.is-assistant-mode #vec-acc-hat { display: block !important; }
-
-/* ==========================================================================
-   ★ スタイリッシュ・ノルウェージャン優美シルキーアニメーション（クロちゃん）
-   ========================================================================== */
 
 /* ふさふさ極太ロングテイル：優美で流麗なスローフリフリ (Idle) */
 .anim-idle-tail {
@@ -1203,7 +1194,6 @@ html, body {
   100% { transform: rotate(7deg) translateY(-2px); }
 }
 
-/* お話し中の優雅に斜め上に掲げた尻尾 (Talking) */
 .anim-talking-tail {
   transform-origin: 145px 178px;
   animation: kuroTailTalkingSilky 0.72s cubic-bezier(0.35, 0, 0.25, 1) infinite alternate;
@@ -1213,7 +1203,6 @@ html, body {
   100% { transform: rotate(6deg) translateY(-3px); }
 }
 
-/* 考え中も優雅な極太ロングテイル (Thinking) */
 .anim-thinking-tail {
   transform-origin: 125px 198px;
   animation: kuroTailThinkingSilky 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
@@ -1224,7 +1213,6 @@ html, body {
   100% { transform: rotate(-1.5deg) translateY(1px); }
 }
 
-/* 大喜びのダイナミックかつ優美なロングテイル (Happy) */
 .anim-happy-tail {
   transform-origin: 95px 200px;
   animation: kuroTailHappySilky 0.38s ease-in-out infinite alternate;
@@ -1234,7 +1222,6 @@ html, body {
   100% { transform: rotate(8deg) translateY(-4px); }
 }
 
-/* 引き締まった体幹の深い深呼吸 (Idle) */
 .anim-idle-body {
   transform-origin: 110px 226px;
   animation: kuroBodyBreatheSilky 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
@@ -1244,7 +1231,6 @@ html, body {
   100% { transform: scale(1.012, 0.988); }
 }
 
-/* 豊かなシルバーホワイト胸毛の流麗なブリージング */
 .anim-idle-ruff {
   transform-origin: 110px 145px;
   animation: kuroRuffBreatheSilky 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
@@ -1254,7 +1240,6 @@ html, body {
   100% { transform: scale(1.02, 0.985) translateY(1.2px); }
 }
 
-/* ピンと立った耳の上品なピクピク仕草 */
 .anim-ear-l {
   transform-origin: 74px 45px;
   animation: kuroEarLeftBlinkSilky 5.4s ease-in-out infinite;
@@ -1276,7 +1261,6 @@ html, body {
   95% { transform: rotate(0deg); }
 }
 
-/* 前脚の腕＆顎下に添えた肉球の思索アニメーション (Thinking) */
 .anim-thinking-arm {
   transform-origin: 78px 212px;
   animation: kuroThinkingArmSilky 1.8s ease-in-out infinite alternate;
@@ -1286,7 +1270,6 @@ html, body {
   100% { transform: rotate(-2.5deg) translateY(-2px); }
 }
 
-/* 二足立ちで両手を高くバンザイ＆ピンク肉球パタパタ大喜び！ (Happy) */
 .anim-happy-arms {
   transform-origin: 110px 145px;
   animation: kuroHappyArmsWaveSilky 0.35s ease-in-out infinite alternate;
@@ -1305,7 +1288,6 @@ html, body {
   100% { transform: scale(0.99, 1.015); }
 }
 
-/* ★ お話し中の大きく開く元気で愛らしい口パクアニメーション */
 .mouth-talking {
   transform-origin: 110px 109px;
   animation: kuroMouthFlapWide 0.22s ease-in-out infinite alternate;
@@ -1316,7 +1298,6 @@ html, body {
   100% { transform: scale(1.15, 1.35) translateY(1px); }
 }
 
-/* --- 2. シロくん アニメーション --- */
 .anim-talking-wing {
   transform-origin: 55px 125px;
   animation: shiroTalkingWingMotion 0.5s ease-in-out infinite alternate;
@@ -1354,7 +1335,6 @@ html, body {
   100% { transform: scale(1.1, 1.15); }
 }
 
-/* --- 3. 共通頭部アニメーション --- */
 .pose-idle-active #head-unit {
   transform-origin: 110px 105px;
   animation: idleHeadBreatheMotion 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
@@ -1840,17 +1820,27 @@ html, body {
 .segment-btn.is-active.pink { color: #db2777; }
 .segment-btn.is-active.blue { color: #0284c7; }
 
-#talk-length-segment-group.segment-capsule-row {
+#talk-length-segment-group.segment-capsule-row,
+#chatter-frequency-segment-group.segment-capsule-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
   padding: 3px;
   gap: 2px;
   width: 100%;
+}
+#talk-length-segment-group.segment-capsule-row {
+  grid-template-columns: repeat(4, 1fr);
 }
 #talk-length-segment-group .segment-btn {
   padding: 7px 2px;
   font-size: 10.5px;
   letter-spacing: -0.3px;
+}
+#chatter-frequency-segment-group.segment-capsule-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+#chatter-frequency-segment-group .segment-btn {
+  padding: 7px 3px;
+  font-size: 10.5px;
 }
 
 .voice-chip-container {
