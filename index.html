@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.12] キャッシュバスター強制更新・右下⌨️ボタン最適フローティング配置・超ワイド展開トレイ・スマホ引き伸ばし完全阻止 -->
+<!-- [稼働Ver 作業版 Rev.13] キャッシュバスター強制更新・会社（職場）GPS登録UI新設・おしゃべり頻度切替セグメント追加・スマホ引き伸ばし完全阻止 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.4.4_rev12">
+  <link rel="stylesheet" href="style.css?v=v1.5.0_rev13">
 </head>
 <body>
 
@@ -459,6 +459,16 @@
         </div>
       </div>
 
+      <!-- ★ シチュエーション連動おしゃべり頻度設定 -->
+      <div class="form-group">
+        <label>おしゃべり頻度（自発の話しかけ）:</label>
+        <div class="segment-capsule-row" id="chatter-frequency-segment-group">
+          <button type="button" class="segment-btn pink" data-chatter-val="active">🤖 たくさん（3〜5分）</button>
+          <button type="button" class="segment-btn is-active pink" data-chatter-val="normal">🌸 たまに（10〜15分）</button>
+          <button type="button" class="segment-btn" data-chatter-val="off">💤 ひかえめ（OFF）</button>
+        </div>
+      </div>
+
       <div class="form-group">
         <label>ボタン操作時の一声ボイス:</label>
         <div class="segment-capsule-row" id="feedback-segment-group">
@@ -600,6 +610,16 @@
             <div class="home-coord-row">
               <button type="button" class="btn-coord-action" id="btn-get-current-home">📍 現在地を自宅にセット</button>
               <button type="button" class="btn-coord-action" id="btn-copy-home-coords">📋 座標をコピー</button>
+            </div>
+          </div>
+
+          <!-- ★ 会社・職場のGPS座標/住所入力欄 -->
+          <div class="form-group" style="margin-bottom:8px;">
+            <label>🏢 会社・職場のGPS座標 / 住所（勤務地センサー用）:</label>
+            <input type="text" id="work-coords-input" placeholder="例: 35.6812, 139.7671 または 東京都千代田区丸の内1丁目">
+            <div class="home-coord-row">
+              <button type="button" class="btn-coord-action" id="btn-get-current-work">📍 現在地を会社にセット</button>
+              <button type="button" class="btn-coord-action" id="btn-copy-work-coords">📋 座標をコピー</button>
             </div>
           </div>
 
