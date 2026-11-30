@@ -1,9 +1,9 @@
-<!-- [稼働Ver 作業版 Rev.9] マルチキャラクター完全独立バックアップ・リアル装飾完全プラグイン化・トリセツ最新情報注意事項追加・全UIデザイン100%維持 -->
+<!-- [稼働Ver 作業版 Rev.12] キャッシュバスター強制更新・右下⌨️ボタン最適フローティング配置・超ワイド展開トレイ・スマホ引き伸ばし完全阻止 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <title>AIペット クロちゃん＆シロくん🐾🦉</title>
 
   <!-- キャッシュ完全無効化設定 -->
@@ -18,8 +18,8 @@
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
-  <!-- スタイルシート読み込み -->
-  <link rel="stylesheet" href="style.css?v=v1.4.2">
+  <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
+  <link rel="stylesheet" href="style.css?v=v1.4.4_rev12">
 </head>
 <body>
 
@@ -51,13 +51,23 @@
           <span id="status-text" class="status-hearing">👂 聴いてるニャ♪</span>
         </div>
 
-        <!-- 右端：日記帳ボタン -->
+        <!-- 右端：消音ボタン ＆ 日記帳ボタン -->
         <div class="top-header-right">
+          <button type="button" class="btn-top-mute" id="top-mute-btn" title="マナーモード（消音）切替">
+            <span id="mute-btn-icon">🔊</span>
+          </button>
           <button type="button" class="btn-top-diary" id="top-diary-btn" title="これまでの絵日記をアルバムで開くニャ！">📖 日記帳</button>
         </div>
       </div>
 
       <div id="chat-timeline"></div>
+
+      <!-- 文字入力時に画面横幅いっぱいに超ワイド展開する入力トレイ（見せ方B） -->
+      <div id="full-text-input-bar" class="full-text-input-bar">
+        <button type="button" class="btn-close-input-tray" id="btn-close-text-input" title="入力を閉じる">✕</button>
+        <input type="text" id="chat-text-input" placeholder="文字でお話しするニャ…（Enterで送信）" autocomplete="off">
+        <button type="button" class="btn-send-input-tray" id="chat-text-send-btn" title="送信するニャ！">🐾 送信</button>
+      </div>
 
       <button type="button" id="btn-scroll-bottom" title="最新のメッセージへジャンプするニャ！">
         <span id="scroll-bottom-icon">🐾</span><span>最新へ</span>
@@ -147,6 +157,11 @@
 
         <button class="btn-snack-floating" id="snack-btn" title="おやつをあげるニャ！">
           <span id="snack-btn-icon">🐟</span><span id="snack-btn-text">おやつ</span>
+        </button>
+
+        <!-- ★ 通常時に右下に小さく浮かぶキーボード起動ボタン（変身ボタンの真上に最適配置） -->
+        <button type="button" class="btn-open-keyboard-floating" id="btn-open-text-input" title="文字でお話しするニャ！">
+          <span>⌨️</span>
         </button>
 
         <button class="btn-transform-floating" id="transform-btn" title="リアルとイラストを変身するニャ！">
