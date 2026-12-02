@@ -1,9 +1,8 @@
-// [稼働Ver 作業版 Rev.31] 長文自然息継ぎ分割朗読・自動読点補完パイプライン・全ひらがな表示防止二重防護壁・会社GPS＆移動速度センサー・完全純化アーキテクチャ
+// [稼働Ver 作業版 Rev.33] 破壊的読点置換の完全撤廃・VOICEVOX本来の滑らか自然息継ぎ発話・会社GPS＆移動速度センサー・完全純化アーキテクチャ
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
-   - 【長文自然息継ぎ（ブレス）】70文字閾値を撤廃し、複数文（。！？）がある場合は文単位で自動分割＆適度な息継ぎポーズを入れて連続朗読
-   - 【自動読点補完パイプライン】VOICEVOX投入直前に15文字以上読点がない長文フレーズを検知し、助詞や語尾に自然な読点（、）を自動挿入して早口・息苦しさを根絶
+   - 【自然息継ぎ（ブレス）】破壊的な正規表現読点置換を完全撤廃し、AIの自然な句読点（、。！？）をそのままVOICEVOXに投入して滑らかで愛らしい抑揚と息継ぎを両立
    - 【全ひらがな表示防止二重防護壁】display に誤って漢字ゼロの長文ひらがなが混入した場合の自己修復＆読み仮名行パージ強化
    - 【会社（職場）GPS判定】自宅（150m以内）に加え、会社拠点（200m以内）の滞在判定（isAtWork）をリアルタイム判定
    - 【移動中速度センサー】GPSの coords.speed および前回測位からの移動速度計算により、時速15km/h以上で電車・車移動中（isMovingFast）を自動検知
@@ -150,28 +149,7 @@ const TextFormatter = {
     t = t.replace(/([！!？\?]+)/g, '$1、');
     t = t.replace(/、+/g, '、');
 
-    // ★ 息継ぎ（ブレス）自動補完: 15文字以上読点がない長文フレーズに自然な読点（、）を自動挿入
-    t = this._insertNaturalBreathPauses(t);
-
     return t.replace(/\s+/g, ' ').trim();
-  },
-
-  _insertNaturalBreathPauses(text) {
-    if (!text || text.length < 20) return text;
-
-    const clauses = text.split(/([。！？!\?、\n]+)/);
-    const resultClauses = [];
-
-    for (let i = 0; i < clauses.length; i++) {
-      let clause = clauses[i];
-      if (i % 2 === 0 && clause.length >= 16) {
-        clause = clause.replace(/(から|ので|けれど|だけど|ですが|ニャン|ニャ|ホな|ホ|だから|まして|そして|なお|また|といえば)(?!、)/g, '$1、');
-        clause = clause.replace(/、+/g, '、');
-      }
-      resultClauses.push(clause);
-    }
-
-    return resultClauses.join('');
   },
 
   toHiraganaOnly(text) {
@@ -412,7 +390,7 @@ const TimeProvider = {
 window.TimeProvider = TimeProvider;
 
 /* ==========================================================================
-   MODULE 1: 音声合成＆音声認識エンジン（消音マナーモード・自然息継ぎ対応）
+   MODULE 1: 音声合成＆音声認識エンジン（消音マナーモード・自然な息継ぎ対応）
    ========================================================================== */
 class AudioSpeechEngine {
   constructor() {
@@ -865,7 +843,7 @@ class AudioSpeechEngine {
     return false;
   }
 
-  /* ★ 発話処理（長文時の自然な息継ぎ・ブレス連続再生 ＆ 消音時文字数タイマー同期） */
+  /* ★ 発話処理（AIが生成した自然な句読点を活かし、VOICEVOX本来の滑らかな息継ぎで発声） */
   async speak(text, speakerIdOverride = null, onStart = null, onEnd = null, cooldownOverride = null, displayTextOverride = null) {
     this.isSpeechProducing = true;
     this.stopSpeaking();
@@ -878,7 +856,8 @@ class AudioSpeechEngine {
 
     let clean = TextFormatter.formatSpeechText(text || '');
     clean = clean.replace(/https?:\/\/[^\s]+/gi, '');
-    clean = this._convertAllNumbersToKana(clean).replace(/<[^>]*>/g, '').replace(/[*#_~`🐾🐱✨❤️💖🎀🧠⚡🩺💭🎵🍜🥟📍📰🗺️⭐💥📒📖🌐🔷🔴🌤️🛍️💡🐟📷🏠🔮🦉🌰]/gu, '').trim();
+    clean = this._convertAllNumbersToKana(clean);
+    clean = clean.replace(/<[^>]*>/g, '').replace(/[*#_~`🐾🐱✨❤️💖🎀🧠⚡🩺💭🎵🍜🥟📍📰🗺️⭐💥📒📖🌐🔷🔴🌤️🛍️💡🐟📷🏠🔮🦉🌰]/gu, '').trim();
 
     const dispClean = displayTextOverride ? TextFormatter.formatDisplayText(displayTextOverride) : TextFormatter.formatDisplayText(text || '');
     if (dispClean) this.recentSpokenTexts.unshift(dispClean);
@@ -889,6 +868,7 @@ class AudioSpeechEngine {
 
     if (!clean) {
       this.isSpeechProducing = false;
+      this.isSpeaking = false;
       if (onStart) onStart();
       if (onEnd) onEnd();
       if (this.onSpeechEnd) this.onSpeechEnd();
@@ -923,65 +903,6 @@ class AudioSpeechEngine {
         }, 200);
       }, pseudoReadingDuration);
       return;
-    }
-
-    // ★ 自然な息継ぎ（ブレス）分割朗読パイプライン
-    // 文末記号（。！？）が複数ある場合、または45文字以上の長文で読点・句点がある場合は文単位で分割して息継ぎを入れて再生
-    const hasMultipleSentences = /[。！？!\?\n]/.test(clean);
-    const shouldSplitBreath = (clean.length >= 45 && hasMultipleSentences);
-
-    if (shouldSplitBreath) {
-      const segments = clean
-        .split(/([。！？!\?\n]+)/)
-        .reduce((acc, cur, i, arr) => {
-          if (i % 2 === 0 && cur.trim()) acc.push((cur + (arr[i+1]||'')).trim());
-          return acc;
-        }, []).filter(s => s.length > 0);
-
-      if (segments.length > 1) {
-        Logger.log(`[TTS] 💨 自然ブレス発動 (${clean.length}文字) ➔ ${segments.length}文に分割し、自然な息継ぎを入れて朗読`, "info");
-        this.isSpeaking = true;
-        if (this.onSpeechStart) this.onSpeechStart();
-        if (onStart) onStart();
-
-        for (let i = 0; i < segments.length; i++) {
-          if (!this.isSpeaking && !this.isSpeechProducing) break;
-          const segText = segments[i].trim();
-          if (!segText) continue;
-
-          try {
-            const blobUrl = await this._getVoicevoxBlobUrl(segText, speakerId);
-            await new Promise(resolve => {
-              this.masterAudio.src = blobUrl;
-              this.masterAudio.playbackRate = this.rate;
-              this.masterAudio.onended = () => resolve();
-              this.masterAudio.onerror = () => resolve();
-              this.masterAudio.play().catch(() => resolve());
-            });
-
-            if (i < segments.length - 1) {
-              await new Promise(r => setTimeout(r, 160));
-            }
-          } catch (e) {
-            await new Promise(r => setTimeout(r, 250));
-          }
-        }
-
-        this.isSpeaking = false;
-        this.lastSpeechEndTime = Date.now();
-        if (onEnd) onEnd();
-        if (this.onSpeechEnd) this.onSpeechEnd();
-
-        setTimeout(() => {
-          this.isSpeechProducing = false;
-          if (typeof AppCore !== 'undefined' && AppCore.state) {
-            if (AppCore.state.isRunning && !this.isSpeaking && !this.isReadingAloud && !this.isActionButtonLocked && !AppCore.state.isThinking && !AppCore.state.isProcessingInput) {
-              this.startListening();
-            }
-          }
-        }, dynamicCooldown);
-        return;
-      }
     }
 
     try {
@@ -1127,6 +1048,7 @@ class AudioSpeechEngine {
   stopReadingAloud() {
     this.isReadingAloud = false;
     this.isSpeechProducing = false;
+    this.isSpeaking = false;
     if (this.readingAbortController) { this.readingAbortController.abort(); this.readingAbortController = null; }
     this.stopSpeaking();
   }
@@ -2180,7 +2102,7 @@ const StorageManager = {
       }
     }
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.5.1";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.5.3";
 
     const pkg = {
       format: "kuro_pure_data_package_v3",
