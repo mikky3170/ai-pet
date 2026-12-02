@@ -1,4 +1,4 @@
-// [バージョン一元管理 代表ファイル] 作業版 Rev.15
+// [バージョン一元管理 代表ファイル] 作業版 Rev.16
 /* ==========================================================================
    AIペット システムバージョン管理 (version.js)
    - システム全体のバージョン番号を一元管理する代表ファイル
@@ -7,13 +7,18 @@
    ========================================================================== */
 
 const VersionManager = {
-  current: "v1.5.3",
+  current: "v1.6.0",
   releaseDate: "2026-12-02",
   history: [
     {
-      version: "v1.5.3",
+      version: "v1.6.0",
       date: "2026-12-02",
-      description: "自発おしゃべりと無言あくびの完全分離（案A）、中央集権音声ライフサイクルによる口パク停止・アイドル復帰の徹底保証、読点自動補完順序是正と自然ブレス分割による早口防止"
+      description: "インカメラ無音お顔認識・対面認識機能搭載。家族・お友達・同僚の3大区分お顔登録＆関係性に応じた自律対話、完全無音フレームキャプチャ、極小サムネイル安全管理を実装。"
+    },
+    {
+      ver: "v1.5.3",
+      date: "2026-12-02",
+      desc: "自発おしゃべりと無言あくびの完全分離（案A）、中央集権音声ライフサイクルによる口パク停止・アイドル復帰の徹底保証、読点自動補完順序是正と自然ブレス分割による早口防止。"
     },
     {
       ver: "v1.5.2",
@@ -54,16 +59,6 @@ const VersionManager = {
       ver: "v1.3.0",
       date: "2026-11-07",
       desc: "砂時計キッチンタイマー、朝4時生活日切り替え絵日記帳、写真原本プール管理機能搭載。"
-    },
-    {
-      ver: "v1.2.0",
-      date: "2026-10-31",
-      desc: "なかよしモード＆おてつだいモード（Function Calling店舗・ニュース検索）ハイブリッド対話基盤。"
-    },
-    {
-      ver: "v1.1.0",
-      date: "2026-10-23",
-      desc: "実写完全一致ベクターSVGアバター生成、まぶた瞬き・メガネ位置リアルタイムキャリブレーション。"
     }
   ],
 
@@ -76,20 +71,20 @@ const VersionManager = {
       footerTag.textContent = isShiro ? `🦉 シロくん（ホウ博士） ${this.current}` : `🐾 クロちゃん ${this.current}`;
     }
 
-    const settingsVerText = document.getElementById('settings-version-text');
+    const settingsVerText = document.getElementById('setting-modal-version-tag');
     if (settingsVerText) {
       settingsVerText.textContent = `${this.current} (${this.releaseDate})`;
     }
 
-    const historyContainer = document.getElementById('version-history-list');
+    const historyContainer = document.getElementById('version-history-container');
     if (historyContainer) {
       historyContainer.innerHTML = this.history.map(item => `
-        <div class="version-history-item" style="padding:6px 0; border-bottom:1px dashed var(--theme-border, #fed7aa); font-size:11.5px; line-height:1.5;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; color:var(--theme-primary-dark, #c2410c);">
-            <span>${item.ver}</span>
-            <span style="font-size:10.5px; opacity:0.8;">${item.date}</span>
+        <div class="version-history-row">
+          <div class="version-history-meta">
+            <span class="version-tag-pill ${item.version === 'v1.6.0' ? 'major' : 'feature'}">${item.version || item.ver}</span>
+            <span class="version-date-text">${item.date}</span>
           </div>
-          <div style="color:var(--theme-text-main, #431407); margin-top:2px;">${item.desc}</div>
+          <div class="version-changes-text">${item.description || item.desc}</div>
         </div>
       `).join('');
     }
