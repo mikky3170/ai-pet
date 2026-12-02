@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.13] おしゃべり頻度セグメント対応・会社GPS座標設定UI整合・右下⌨️ボタン絶対サイズ防護壁・上部ヘッダー保護 */
+/* [稼働Ver 作業版 Rev.14] 全画面（フルスクリーン）切替ボタン・上部トースト通知完全センタリング・おしゃべり頻度セグメント・会社GPS設定整合・上部ヘッダー保護 */
 
 /* ==========================================================================
    新・4大カラーテーマ完全定義 ＆ 端末外観（ライト=白 / ダーク=黒）自動追従
@@ -123,6 +123,9 @@ html, body {
   transition: background-color 0.3s ease-out;
 }
 
+/* ==========================================================================
+   ★ 上部トースト通知（完全センタリング配置）
+   ========================================================================== */
 #toast-notification {
   position: fixed;
   top: env(safe-area-inset-top, 14px);
@@ -130,12 +133,14 @@ html, body {
   transform: translateX(-50%) translateY(-100px);
   width: 90%;
   max-width: 420px;
-  padding: 12px 16px;
+  padding: 12px 18px;
   border-radius: 20px;
   font-size: 13px;
   font-weight: 800;
   display: flex;
   align-items: center;
+  justify-content: center;
+  text-align: center;
   gap: 10px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
   z-index: 1000;
@@ -152,6 +157,10 @@ html, body {
 #toast-notification.success { background: #0f172a; color: #4ade80; border: 1.5px solid #22c55e; }
 #toast-notification.error { background: #450a0a; color: #fca5a5; border: 1.5px solid #ef4444; }
 #toast-notification.info { background: #0f172a; color: #38bdf8; border: 1.5px solid #38bdf8; }
+
+#toast-message {
+  text-align: center;
+}
 
 #pet-container {
   position: absolute;
@@ -207,7 +216,7 @@ html, body {
 }
 
 /* ==========================================================================
-   上部ヘッダー ＆ ステータスバッジ ＆ 消音ボタン（潰れ防止厳格保護）
+   上部ヘッダー ＆ ステータスバッジ ＆ 全画面 ＆ 消音ボタン（潰れ防止厳格保護）
    ========================================================================== */
 .top-header {
   width: 100%;
@@ -227,7 +236,7 @@ html, body {
   z-index: 20;
   margin-top: 1px;
   margin-bottom: 4px;
-  gap: 6px;
+  gap: 5px;
 }
 .top-header-left { display: flex; align-items: center; flex-shrink: 0; min-width: 80px; }
 .top-header-right { display: flex; align-items: center; flex-shrink: 0; gap: 5px; }
@@ -280,7 +289,7 @@ html, body {
   justify-content: center;
   align-items: center;
   min-width: 0;
-  padding: 0 4px;
+  padding: 0 3px;
 }
 
 #status-text {
@@ -343,6 +352,31 @@ html, body {
   border: 1.5px solid #475569 !important;
   box-shadow: none !important;
   animation: none !important;
+}
+
+/* ★ 全画面（フルスクリーン）切替ボタン */
+.btn-top-fullscreen {
+  background: #f1f5f9;
+  border: 1.5px solid #cbd5e1;
+  color: #334155;
+  border-radius: 14px;
+  width: 32px;
+  height: 28px;
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+  transition: all 0.18s ease-out;
+  flex-shrink: 0;
+}
+.btn-top-fullscreen:active { transform: scale(0.92); }
+.btn-top-fullscreen.is-fullscreen {
+  background: #e0f2fe;
+  border-color: #38bdf8;
+  color: #0284c7;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
 }
 
 /* ★ 消音（マナーモード）ボタン */
