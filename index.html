@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.14] キャッシュバスター強制更新・全画面（フルスクリーン）切替ボタン新設・会社GPS登録UI整合・スマホ引き伸ばし完全阻止 -->
+<!-- [稼働Ver 作業版 Rev.16] 「だーれだ？」「これなんだ？」もの当てクイズ・ファッション＆表情観察トリセツ整合・キャッシュバスター更新 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.5.2_rev14">
+  <link rel="stylesheet" href="style.css?v=v1.6.0_rev16">
 </head>
 <body>
 
@@ -162,7 +162,7 @@
           <span id="snack-btn-icon">🐟</span><span id="snack-btn-text">おやつ</span>
         </button>
 
-        <!-- ★ 通常時に右下に小さく浮かぶキーボード起動ボタン（変身ボタンの真上に最適配置） -->
+        <!-- ★ 通常時に右下に小さく浮かぶキーボード起動ボタン -->
         <button type="button" class="btn-open-keyboard-floating" id="btn-open-text-input" title="文字でお話しするニャ！">
           <span>⌨️</span>
         </button>
@@ -238,6 +238,62 @@
       <div class="lightbox-caption" id="lightbox-caption">📸 写真の全貌</div>
     </div>
   </div>
+
+  <!-- ★ インカメラお顔登録モーダル（家族・お友達・同僚） -->
+  <div id="face-register-modal">
+    <div class="face-reg-window">
+      <div class="face-reg-header">
+        <span id="face-reg-title">👤 お顔を覚えるニャ！</span>
+        <button type="button" class="btn-face-reg-close" id="btn-close-face-reg">✕</button>
+      </div>
+
+      <div class="face-reg-body">
+        <div class="face-finder-box" id="face-finder-box">
+          <video id="face-reg-video" playsinline autoplay muted></video>
+          <img id="face-reg-snap-preview" alt="撮影したお顔" style="display:none;">
+          <div class="face-finder-guide-circle"></div>
+          <span class="face-finder-hint" id="face-finder-hint">丸の中にお顔を合わせてニャ♪</span>
+        </div>
+
+        <div class="face-snap-btn-row">
+          <button type="button" class="btn-face-snap" id="btn-snap-face-now">📸 このお顔を覚える（無音）</button>
+          <button type="button" class="btn-face-retake" id="btn-retake-face-now" style="display:none;">🔄 撮り直す</button>
+          <button type="button" class="btn-face-album" id="btn-choose-face-album">📁 写真から選ぶ</button>
+          <input type="file" id="face-album-input" accept="image/*" style="display:none;">
+        </div>
+
+        <div class="face-form-box">
+          <div class="form-group" style="margin-bottom:8px;">
+            <label>お名前・ニックネーム <span style="color:#ef4444;">*</span>:</label>
+            <input type="text" id="face-reg-name" placeholder="例: おやびん、たろう、佐藤さん">
+          </div>
+
+          <div class="form-group" style="margin-bottom:8px;">
+            <label>関係グループ（3大区分）:</label>
+            <div class="segment-capsule-row" id="face-relation-segment-group">
+              <button type="button" class="segment-btn is-active orange" data-relation="family">🏠 家族</button>
+              <button type="button" class="segment-btn pink" data-relation="friend">🌸 お友達</button>
+              <button type="button" class="segment-btn blue" data-relation="colleague">🏢 同僚</button>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:4px;">
+            <label>補足メモ（任意・特徴や間柄）:</label>
+            <input type="text" id="face-reg-note" placeholder="例: 大好きな飼い主、弟、職場の先輩">
+          </div>
+        </div>
+      </div>
+
+      <div class="face-reg-footer">
+        <button type="button" class="btn-face-cancel" id="btn-cancel-face-reg">キャンセル</button>
+        <button type="button" class="btn-face-save" id="btn-save-face-reg">💾 登録して覚えるニャ！</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- バックグラウンド・無音インカメラ対話認識用 非表示DOM -->
+  <video id="bg-camera-video" playsinline autoplay muted style="display:none; width:1px; height:1px; position:fixed; left:-9999px;"></video>
+  <canvas id="bg-camera-canvas" style="display:none; width:1px; height:1px; position:fixed; left:-9999px;"></canvas>
 
   <div id="diag-panel">
     <div class="diag-modal-content">
@@ -319,6 +375,16 @@
         </div>
       </div>
 
+      <!-- 家族・お友達・同僚のお顔登録管理セクション -->
+      <div class="setting-section-header">👥 かぞく・お友達・同僚のお顔帳（お顔登録）</div>
+      <div class="face-directory-card">
+        <div class="face-directory-header">
+          <span>インカメラで相手を見て「誰か・表情・服装」を当てるニャ！</span>
+          <button type="button" class="btn-add-new-face" id="btn-open-add-face-modal">➕ 新しいお顔を覚える</button>
+        </div>
+        <div class="face-card-grid" id="face-card-grid-container"></div>
+      </div>
+
       <details class="manual-details">
         <summary class="manual-summary">
           <span>📖 AIペットの取り扱い説明書（トリセツ）</span>
@@ -349,6 +415,9 @@
 
           <div style="font-weight:900; color:#db2777; margin-top:3px;">①【🐾 なかよしモード】（お遊び・絆・スキンシップ）</div>
           <div class="manual-kw-box">
+            ・<b>だーれだ？・お顔認識（インカメラ）</b>：「だーれだ？」「誰でしょう！」「私のお顔見て」「私の顔わかる？」（登録された【家族】【お友達】【同僚】を完全無音で当てっこゲームします！「うーん…あ！〇〇さんだニャ！」とタメを作って楽しく正解発表♪）<br>
+            ・<b>これなんだ？（もの当てクイズ）</b>：「これなんだ？」「これ何？」「これ何でしょう」「これ当てて」（ペンやお菓子、マグカップ、メガネなどをカメラにかざすと、AIがじーっと見て何であるかをズバリ当ててくれます！）<br>
+            ・<b>服装チェック＆表情パトロール</b>：「今日の服どう？」「似合ってる？」「私、疲れて見える？」「笑顔見て！」（服装のカラーや似合い度を褒めたり、疲れたお顔をよしよしと優しく癒やしてくれます♪）<br>
             ・<b>しりとり</b>：「しりとりしよ！」「しりとり」（途中で雑談を挟んだり、「これでどう？」「犬」など漢字混じりでもAIが自然に判断して楽しく続きます♪）<br>
             ・<b>なぞなぞ・クイズ</b>：「なぞなぞ出して」「クイズしよ」（「パンダ」「ピーターパン」のような柔軟なトンチ・別解も大正解として認めてくれます！「もう一回言って」にも対応♪）<br>
             ・<b>お散歩ミッション</b>：「お散歩ミッションちょうだい！」「探検しよ」（見つけたら📷写真で見せてニャ！）<br>
@@ -381,6 +450,7 @@
           <div>
             ・<b>夜20:00以降のご案内</b>：夜20:00を過ぎると「今日の日記をまとめるニャ！」ボタンが出現します。<br>
             ・<b>夜の会話自動追記</b>：夕方に日記を書いた後、夜や深夜にお話しした内容もその日の日記にしっかり追加・反映されます！<br>
+            ・<b>対面観察の絵日記反映</b>：昼間にお顔を見たり服装チェックをした日は、夜の絵日記のひとこと欄に「今日のおやびんは素敵な青いシャツを着ていて笑顔だったニャ♪」と思い出が自動で記録されます！<br>
             ・<b>朝4:00の生活日切り替え</b>：アプリを開いたまま朝4:00を迎えても、自動で新しい今日へ切り替わり、昨日の日記を美しくまとめ直します。<br>
             ・<b>シームレスな朗読</b>：上の「📖 日記帳」を開いて「🔊 読むホ♪（読むニャ♪）」を押すと、本文の中身だけをスラスラ滑らかに朗読してくれます！
           </div>
@@ -462,7 +532,7 @@
         </div>
       </div>
 
-      <!-- ★ シチュエーション連動おしゃべり頻度設定 -->
+      <!-- シチュエーション連動おしゃべり頻度設定 -->
       <div class="form-group">
         <label>おしゃべり頻度（自発の話しかけ）:</label>
         <div class="segment-capsule-row" id="chatter-frequency-segment-group">
@@ -519,7 +589,7 @@
           <span>データ安心バックアップ（ファイル管理）</span>
         </div>
         <div class="pc-sync-desc">
-          日記、日別スナップ写真（最大12枚）、全会話ログをいつでもファイルに保存・完全復元できます！
+          日記、日別スナップ写真（最大12枚）、全会話ログ、かぞく・お友達・同僚のお顔帳をいつでもファイルに保存・完全復元できます！
         </div>
         <div class="pc-sync-btn-row">
           <button type="button" class="btn-pc-sync" id="btn-download-backup">📁 ファイル保存</button>
@@ -616,7 +686,6 @@
             </div>
           </div>
 
-          <!-- ★ 会社・職場のGPS座標/住所入力欄 -->
           <div class="form-group" style="margin-bottom:8px;">
             <label>🏢 会社・職場のGPS座標 / 住所（勤務地センサー用）:</label>
             <input type="text" id="work-coords-input" placeholder="例: 35.6812, 139.7671 または 東京都千代田区丸の内1丁目">
