@@ -1,7 +1,10 @@
-// [稼働Ver 作業版 Rev.33] 破壊的読点置換の完全撤廃・VOICEVOX本来の滑らか自然息継ぎ発話・会社GPS＆移動速度センサー・完全純化アーキテクチャ
+// [稼働Ver 作業版 Rev.35] インカメラ対面観察メモ自動記録・もの当てクイズ＆お顔名簿ライフサイクル統合・CameraProvider完全最適化
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
+   - 【対面観察メモ自動蓄積（FaceObservation）】日中のお顔・表情・服装チェックの観察結果を生活日単位で一時保持し、夜の絵日記要約へ自動連携
+   - 【インカメラ無音認識（CameraProvider）】WebRTCによる完全無音ビデオストリームキャプチャ。写真フォルダを汚さずメモリ上で即座にGeminiに渡す極小キャプチャエンジン
+   - 【かぞく・お友達・同僚のお顔名簿】家族（family）、お友達（friend）、同僚（colleague）の3大区分による顔写真・名前・間柄の超軽量管理（1人あたり2〜3KB）
    - 【自然息継ぎ（ブレス）】破壊的な正規表現読点置換を完全撤廃し、AIの自然な句読点（、。！？）をそのままVOICEVOXに投入して滑らかで愛らしい抑揚と息継ぎを両立
    - 【全ひらがな表示防止二重防護壁】display に誤って漢字ゼロの長文ひらがなが混入した場合の自己修復＆読み仮名行パージ強化
    - 【会社（職場）GPS判定】自宅（150m以内）に加え、会社拠点（200m以内）の滞在判定（isAtWork）をリアルタイム判定
@@ -9,7 +12,7 @@
    - 【マナーモード（消音）対応】isMuted時はVOICEVOX通信を完全スキップし、文字数タイマーでアニメーションを完全同期
    - 【スキーマ純化アーキテクチャ】会話ログの型を一元定義（4〜5キーのみ）。画像プロパティの混入を根本から物理排除
    - 【起動時自動ゴミ清掃v5】会話ログをスキーマ純化関数に通し、過去のBase64ゴミを100%パージ（会話テキスト・日時は完全保全）
-   - 【復元時無害化＆重複排除マージ】過去の古いバックアップ復元時も純化関数を通過。同一発話・写真の二重増殖を仕組みで完全ガード
+   - 【復元時無害化＆重複排除マージ】過去の古いバックアップ復元時も純化関数を通過。顔名簿も安全に合流復元
    - 【絵日記写真集計正常化】絵日記内部の写真データを重複問わず正しく「写真」として分離計上し、記憶設定への誤算入を根絶
    - 【写真ライフサイクルの完全固定】原本は写真プールで維持。お掃除ボタン押下時のみPC原本退避後にスリム化（2〜3KB）
    - 【キャラクター完全分離】クロちゃん🐾 ⇔ シロくん（ホウ博士）🦉 の安全動的取得
@@ -50,7 +53,6 @@ const TextFormatter = {
       }
     }
 
-    // ★ 全ひらがな表示誤爆防止ガード: displayに漢字が1文字もなく、speech側に漢字がある場合のキー逆転救出
     if (display && speech) {
       const hasKanjiDisplay = /[\u4e00-\u9faf]/.test(display);
       const hasKanjiSpeech = /[\u4e00-\u9faf]/.test(speech);
@@ -388,6 +390,110 @@ const TimeProvider = {
   }
 };
 window.TimeProvider = TimeProvider;
+
+/* ==========================================================================
+   MODULE 0.8: インカメラ無音対面認識＆キャプチャエンジン（CameraProvider）
+   ========================================================================== */
+const CameraProvider = {
+  activeStream: null,
+
+  async startStream(targetVideoEl) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error("お使いのブラウザはカメラ機能に対応していません");
+    }
+    this.stopStream();
+
+    const constraints = {
+      audio: false,
+      video: {
+        facingMode: "user",
+        width: { ideal: 480 },
+        height: { ideal: 480 }
+      }
+    };
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      this.activeStream = stream;
+      if (targetVideoEl) {
+        targetVideoEl.srcObject = stream;
+        await targetVideoEl.play();
+      }
+      Logger.log(`[Camera] 📷 インカメラストリーム接続完了（完全無音）`, "info");
+      return stream;
+    } catch(err) {
+      Logger.log(`[Camera] ⚠️ インカメラ接続失敗: ${err.message}`, "error");
+      throw err;
+    }
+  },
+
+  stopStream(targetVideoEl = null) {
+    if (this.activeStream) {
+      this.activeStream.getTracks().forEach(track => track.stop());
+      this.activeStream = null;
+    }
+    if (targetVideoEl && targetVideoEl.srcObject) {
+      targetVideoEl.srcObject = null;
+    }
+    Logger.log(`[Camera] 📷 インカメラ停止・解放完了`, "info");
+  },
+
+  /* 一瞬だけ非表示ビデオでインカメラを覗いて1コマ無音キャプチャ */
+  async captureSnapshotSilent(maxDim = 400, quality = 0.65) {
+    const videoEl = document.getElementById('bg-camera-video');
+    const canvasEl = document.getElementById('bg-camera-canvas');
+    if (!videoEl || !canvasEl) return null;
+
+    try {
+      await this.startStream(videoEl);
+      await new Promise(r => setTimeout(r, 450)); // 明るさ自動調整待機
+
+      let vw = videoEl.videoWidth || 480;
+      let vh = videoEl.videoHeight || 480;
+
+      let cw = vw, ch = vh;
+      if (cw > maxDim || ch > maxDim) {
+        if (cw >= ch) { ch = Math.round((ch * maxDim) / cw); cw = maxDim; }
+        else { cw = Math.round((cw * maxDim) / ch); cw = maxDim; }
+      }
+
+      canvasEl.width = cw;
+      canvasEl.height = ch;
+      const ctx = canvasEl.getContext('2d');
+      ctx.drawImage(videoEl, 0, 0, cw, ch);
+      const dataUrl = canvasEl.toDataURL('image/jpeg', quality);
+
+      this.stopStream(videoEl);
+      Logger.log(`[Camera] 👁️ 無音スナップショット撮影成功 (${cw}x${ch})`, "success");
+      return dataUrl;
+    } catch(err) {
+      this.stopStream(videoEl);
+      Logger.log(`[Camera] ⚠️ 無音撮影例外: ${err.message}`, "error");
+      return null;
+    }
+  },
+
+  /* プレビュー表示中のビデオ要素から1コマ切り抜き */
+  captureFrameFromVideo(videoEl, maxDim = 320, quality = 0.6) {
+    if (!videoEl) return null;
+    const canvas = document.createElement('canvas');
+    let vw = videoEl.videoWidth || 320;
+    let vh = videoEl.videoHeight || 320;
+
+    let cw = vw, ch = vh;
+    if (cw > maxDim || ch > maxDim) {
+      if (cw >= ch) { ch = Math.round((ch * maxDim) / cw); cw = maxDim; }
+      else { cw = Math.round((cw * maxDim) / ch); cw = maxDim; }
+    }
+
+    canvas.width = cw;
+    canvas.height = ch;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(videoEl, 0, 0, cw, ch);
+    return canvas.toDataURL('image/jpeg', quality);
+  }
+};
+window.CameraProvider = CameraProvider;
 
 /* ==========================================================================
    MODULE 1: 音声合成＆音声認識エンジン（消音マナーモード・自然な息継ぎ対応）
@@ -878,7 +984,6 @@ class AudioSpeechEngine {
       return;
     }
 
-    // ★ 消音（マナーモード）時の爆速バイパス処理
     if (this.isMuted) {
       Logger.log(`[TTS] 🔇 消音モード中: 音声通信をスキップし文字表示とアニメーションのみ実行`, "info");
       this.isSpeaking = true;
@@ -1195,7 +1300,6 @@ const LocationProvider = {
   },
 
   _loadCoordsFromStorage() {
-    // 1. 自宅拠点
     const homeVal = (localStorage.getItem('kuro_home_coords') || '').trim();
     if (!homeVal) {
       this.homeLat = 35.7582; this.homeLon = 139.4678;
@@ -1209,7 +1313,6 @@ const LocationProvider = {
       }
     }
 
-    // 2. 会社拠点
     const workVal = (localStorage.getItem('kuro_work_coords') || '').trim();
     if (workVal) {
       const matchW = workVal.match(/([-+]?\d+\.\d+)\s*,\s*([-+]?\d+\.\d+)/);
@@ -1230,7 +1333,6 @@ const LocationProvider = {
           this.lat = pos.coords.latitude;
           this.lon = pos.coords.longitude;
 
-          // 速度の直接取得または距離÷時間による時速計算
           this._calculateSpeedAndTransit(pos);
 
           await this._reverseGeocode(this.lat, this.lon);
@@ -1279,12 +1381,10 @@ const LocationProvider = {
     this.lastPosLon = this.lon;
     this.lastPosTime = now;
 
-    // 時速15km/h以上で電車・車等の高速移動と判定
     this.isMovingFast = (this.speedKmh >= 15.0);
   },
 
   _checkLocationSensors() {
-    // 1. 自宅判定（150m以内）
     if (this.homeLat !== null && this.homeLon !== null && this.lat !== null && this.lon !== null) {
       const distHome = this.calcDistanceMeters(this.lat, this.lon, this.homeLat, this.homeLon);
       this.isAtHome = (distHome <= 150);
@@ -1292,7 +1392,6 @@ const LocationProvider = {
       this.isAtHome = true;
     }
 
-    // 2. 会社判定（200m以内）
     if (this.workLat !== null && this.workLon !== null && this.lat !== null && this.lon !== null && !this.isAtHome) {
       const distWork = this.calcDistanceMeters(this.lat, this.lon, this.workLat, this.workLon);
       this.isAtWork = (distWork <= 200);
@@ -1364,7 +1463,9 @@ const DATA_KEYS = {
   DIARIES:  'kuro_data_diaries',
   RECENT_LOGS: 'kuro_recent_chat_logs',
   CUSTOM_DICT: 'kuro_custom_dictionary',
-  LAST_SHARED_PHOTO: 'kuro_last_shared_photo_cache'
+  LAST_SHARED_PHOTO: 'kuro_last_shared_photo_cache',
+  FACE_DIRECTORY: 'kuro_data_face_directory',
+  DAILY_FACE_OBSERVATIONS: 'kuro_daily_face_observations'
 };
 
 const DEFAULT_CUSTOM_DICTIONARY = [
@@ -1432,6 +1533,108 @@ const StorageManager = {
       img.onerror = () => resolve(base64Str);
       img.src = base64Str;
     });
+  },
+
+  compressFaceThumbnail(base64Str, maxDim = 120, quality = 0.55) {
+    return new Promise((resolve) => {
+      if (!base64Str || typeof base64Str !== 'string' || !base64Str.startsWith('data:image/')) {
+        resolve(base64Str);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          let size = Math.min(img.width, img.height);
+          let sx = Math.round((img.width - size) / 2);
+          let sy = Math.round((img.height - size) / 2);
+
+          canvas.width = maxDim;
+          canvas.height = maxDim;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, size, size, 0, 0, maxDim, maxDim);
+          const thumb = canvas.toDataURL('image/jpeg', quality);
+          resolve(thumb && thumb.length > 100 ? thumb : base64Str);
+        } catch(e) {
+          resolve(base64Str);
+        }
+      };
+      img.onerror = () => resolve(base64Str);
+      img.src = base64Str;
+    });
+  },
+
+  loadFaceDirectory(charId = null) {
+    const key = this._getCharSpecificKey(DATA_KEYS.FACE_DIRECTORY, charId);
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (Array.isArray(saved)) return saved;
+    } catch(e) {}
+    return [];
+  },
+
+  saveFaceDirectory(list, charId = null) {
+    if (!Array.isArray(list)) return;
+    const key = this._getCharSpecificKey(DATA_KEYS.FACE_DIRECTORY, charId);
+    localStorage.setItem(key, JSON.stringify(list));
+    Logger.log(`[Face] 👥 お顔帳保存完了（${list.length}名登録）`, "info");
+  },
+
+  async addFaceEntry(name, relation = 'family', note = '', photoBase64 = null, charId = null) {
+    if (!name) return null;
+    const list = this.loadFaceDirectory(charId);
+    const thumb = photoBase64 ? await this.compressFaceThumbnail(photoBase64, 120, 0.55) : null;
+    const newEntry = {
+      id: `face_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      name: name.trim(),
+      relation: ['family', 'friend', 'colleague'].includes(relation) ? relation : 'family',
+      note: (note || '').trim(),
+      photo: thumb,
+      timestamp: Date.now()
+    };
+    list.unshift(newEntry);
+    this.saveFaceDirectory(list, charId);
+    return newEntry;
+  },
+
+  removeFaceEntry(id, charId = null) {
+    let list = this.loadFaceDirectory(charId);
+    const beforeLen = list.length;
+    list = list.filter(item => item.id !== id);
+    if (list.length !== beforeLen) {
+      this.saveFaceDirectory(list, charId);
+      return true;
+    }
+    return false;
+  },
+
+  /* ★ 対面観察メモの蓄積（日中にお顔や服装を見た記録） */
+  saveDailyFaceObservation(observationSnippet, charId = null) {
+    if (!observationSnippet) return;
+    const timeInfo = TimeProvider.getCurrentInfo();
+    const curId = charId || getCurChar().id;
+    const key = this._getCharSpecificKey(`${DATA_KEYS.DAILY_FACE_OBSERVATIONS}_${timeInfo.lifeLogKey}`, curId);
+    try {
+      let list = JSON.parse(localStorage.getItem(key) || '[]');
+      list.push({
+        text: observationSnippet.trim(),
+        time: timeInfo.clock,
+        timestamp: Date.now()
+      });
+      localStorage.setItem(key, JSON.stringify(list.slice(-5)));
+      Logger.log(`[Face] 📝 対面観察メモ記録: 「${observationSnippet.substring(0, 20)}…」`, "info");
+    } catch(e) {}
+  },
+
+  getTodayFaceObservations(charId = null) {
+    const timeInfo = TimeProvider.getCurrentInfo();
+    const curId = charId || getCurChar().id;
+    const key = this._getCharSpecificKey(`${DATA_KEYS.DAILY_FACE_OBSERVATIONS}_${timeInfo.lifeLogKey}`, curId);
+    try {
+      return JSON.parse(localStorage.getItem(key)) || [];
+    } catch(e) {
+      return [];
+    }
   },
 
   cleanChatEntry(e) {
@@ -1587,6 +1790,20 @@ const StorageManager = {
           chatBytes += bytes;
         } else if (k.startsWith('kuro_last_shared_photo_cache')) {
           photoBytes += bytes;
+        } else if (k.startsWith('kuro_data_face_directory')) {
+          try {
+            const faces = JSON.parse(val) || [];
+            let facePhotoBytes = 0;
+            faces.forEach(f => {
+              if (f && f.photo && typeof f.photo === 'string' && f.photo.startsWith('data:image/')) {
+                facePhotoBytes += (f.photo.length * 2);
+              }
+            });
+            photoBytes += facePhotoBytes;
+            metaBytes += Math.max(0, bytes - facePhotoBytes);
+          } catch(e) {
+            metaBytes += bytes;
+          }
         } else {
           metaBytes += bytes;
         }
@@ -2102,10 +2319,10 @@ const StorageManager = {
       }
     }
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.5.3";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.0";
 
     const pkg = {
-      format: "kuro_pure_data_package_v3",
+      format: "kuro_pure_data_package_v4",
       characterId: curId,
       characterName: cur.name,
       characterTitle: cur.title,
@@ -2113,6 +2330,7 @@ const StorageManager = {
       version: curVer,
       exportedAt: now.toLocaleString('ja-JP'),
       memories: this.loadMemories([], curId),
+      faceDirectory: this.loadFaceDirectory(curId),
       diaries: this.loadAllDiaries(curId),
       recentLogs: this.loadRecentTimelineLogs(),
       dailyPhotoPools: charDailyPhotos,
@@ -2145,7 +2363,7 @@ const StorageManager = {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（会社拠点・おしゃべり頻度内包）`, "success");
+    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（顔名簿・会社拠点内包）`, "success");
   },
 
   async importAndReplaceDataPackage(data) {
@@ -2169,6 +2387,19 @@ const StorageManager = {
       const currentMemories = this.loadMemories([], targetCharId);
       const memorySet = new Set([...data.memories, ...currentMemories]);
       this.saveMemories(Array.from(memorySet), targetCharId);
+    }
+
+    if (Array.isArray(data.faceDirectory)) {
+      const currentFaces = this.loadFaceDirectory(targetCharId);
+      const faceMap = new Map();
+      currentFaces.forEach(f => { if (f && f.id) faceMap.set(f.id, f); });
+      data.faceDirectory.forEach(f => {
+        if (f && (f.id || f.name)) {
+          const key = f.id || `face_${f.name}`;
+          if (!faceMap.has(key)) faceMap.set(key, f);
+        }
+      });
+      this.saveFaceDirectory(Array.from(faceMap.values()), targetCharId);
     }
 
     if (Array.isArray(data.customDictionary)) {
