@@ -1,11 +1,10 @@
-
-// [稼働Ver 作業版 Rev.37] 全画面（フルスクリーン）ワンタップ切替連携・Gemini厳格responseSchema・GPS穏やか自動追従・長文自然息継ぎ連動・自発おしゃべり動的進化・案A消音完全同期
+// [稼働Ver 作業版 Rev.39] 自然息継ぎGemini句読点位置厳格整合・案A自発おしゃべり無言あくび完全分離・中央音声ライフサイクル口パク自動同期・ResizeObserver単一自動追従
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【責務分離】core_engine.js の基盤機能（音声・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
-   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：厳格responseSchemaによるdisplay/speech強制・会社滞在/移動中シチュエーション文脈注入）
-   - MODULE 6: 中央司令塔（AppCore：全画面表示切替、穏やかなGPSバックグラウンド定期自動追従タイマー・シチュエーション連動動的おしゃべり・案A消音同期）
+   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：厳格responseSchema・VOICEVOX自然息継ぎ句読点位置整合・会社滞在/移動中シチュエーション文脈注入）
+   - MODULE 6: 中央司令塔（AppCore：全画面表示切替、ResizeObserverによる単一チャット枠追従、案A無言あくび完全分離、中央音声ライフサイクル同期）
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -313,7 +312,7 @@ class CatAvatarRenderer {
     this.catStageBox.classList.add('cat-stage-flip');
     setTimeout(() => {
       if (this.sparkleEl) {
-        this.sparkleEl.classList.remove('is-poping'); void this.sparkleEl.offsetWidth;
+        this.sparkleEl.classList.remove('is-popping'); void this.sparkleEl.offsetWidth;
         this.sparkleEl.classList.add('is-popping');
         setTimeout(() => { if (this.sparkleEl) this.sparkleEl.classList.remove('is-popping'); }, 700);
       }
@@ -451,7 +450,6 @@ class AIThoughtEngine {
         situationContext = `・直前までテンポよく連続で会話を交わしている最中です。`;
       }
 
-      // 会社・移動中のシチュエーション文脈
       if (isMovingFast) {
         situationContext += `\n・現在、飼い主さんと一緒に電車や車などの乗り物で移動中です。窓の外の景色や移動に触れたり、お仕事移動を気遣ってください。`;
       } else if (isAtWork) {
@@ -473,7 +471,6 @@ class AIThoughtEngine {
     const cur = getCurChar();
     let systemPrompt = cur.buildSystemPrompt ? cur.buildSystemPrompt(context) : "";
 
-    /* ★ 話す長さ（自動・短い・普通・長い）の文字数・文数厳格制約 ＆ 全ひらがな防止ルール注入 */
     let lengthInstruction = "";
     let targetMaxTokens = 250;
 
@@ -488,7 +485,16 @@ class AIThoughtEngine {
       lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（普通モード）】\n・今回の返答セリフは、【2〜3文、合計50文字〜90文字程度】で自然に答えてください。\n・長すぎず短すぎず、日常の自然な心地よい会話テンポを厳守してください。`;
     }
 
-    const formatSafetyInstruction = `\n\n【出力形式と表記の絶対ルール】\n・JSONオブジェクト形式 {"display": "...", "speech": "..."} のみを出力してください。\n・"display"（画面表示用）は必ず通常の漢字仮名交じりの自然な日本語文にしてください。1文すべてが「ひらがなだけ」になる表記は絶対に禁止です。\n・"speech"（VOICEVOX読み上げ用）には、VOICEVOXが自然に読めるよう漢字の読み仮名をひらがなで入れてください。`;
+    /* ★ VOICEVOX自然息継ぎのための句読点整合ルールを徹底注入 */
+    const formatSafetyInstruction = `\n\n【出力形式と表記・自然な息継ぎの絶対ルール】
+・JSONオブジェクト形式 {"display": "...", "speech": "..."} のみを出力してください。
+・"display"（画面表示用）: 必ず通常の漢字仮名交じりの自然な日本語文にしてください。1文すべてが「ひらがなだけ」になる表記は絶対に禁止です。
+・"speech"（VOICEVOX読み上げ用）:
+  1. 漢字は読み仮名のひらがなにしつつ、VOICEVOXが自然な呼吸・息継ぎ（ブレス）を行えるよう、"display"の文脈と完全に同じ位置に必ず句読点（、や。）や感嘆符（！）を打ってください。
+  2. 呼びかけ（「おやびん、」「助手よ、」）、接続詞（「だからね、」「そして、」）、長い文節の切れ目には、必ず「、」（読点）を入れて息継ぎを作ってください。
+  3. 単語の途中に不自然な読点を入れてはいけません。意味の区切りに自然に入れてください。
+  ⭕ 良い例: {"display": "おやびん、今日もお仕事お疲れ様だったニャン！ゆっくり休んでニャ🐾", "speech": "おやびん、きょーもおしごとおつかれさまだったニャン！ゆっくりやすんでニャ"}
+  ❌ 悪い例（早口になる）: {"speech": "おやびんきょーもおしごとおつかれさまだったニャンゆっくりやすんでニャ"}`;
 
     systemPrompt += (lengthInstruction + formatSafetyInstruction);
 
@@ -518,7 +524,7 @@ class AIThoughtEngine {
             type: "OBJECT",
             properties: {
               display: { type: "STRING", description: "画面のフキダシに表示する通常の漢字仮名交じり文。漢字を必ず含めること。" },
-              speech: { type: "STRING", description: "VOICEVOX用の全角ひらがな読み上げ文。" }
+              speech: { type: "STRING", description: "VOICEVOX用の全角ひらがな読み上げ文。自然な息継ぎのために必ず適切な位置に句読点（、や。）や感嘆符を入れること。" }
             },
             required: ["display", "speech"]
           }
@@ -599,7 +605,7 @@ class AIThoughtEngine {
     return { success: false, isTimeout: true, normalized: timeoutNorm, displayText: timeoutNorm.display, speechText: timeoutNorm.speech, game: null };
   }
 
-  /* ★ 超軽量・完全動的自発独り言（おしゃべり）生成エンジン */
+  /* ★ 超軽量・完全動的自発独り言（おしゃべり）生成エンジン（案A: 感情ポーズをhappy/thinking/idleに限定＆自然息継ぎ句読点） */
   async generateSoliloquy(info) {
     if (!this.apiKey) return null;
 
@@ -622,13 +628,13 @@ class AIThoughtEngine {
 1. 固定の型にはまらず、上記【現在の状況】（いまの場所・移動・気温・天気・最近の思い出・時間帯など）のいずれかに触れた、生き生きとした自然な話しかけを1つ作成してください。
 2. セリフは必ず【1〜2文、合計30文字〜60文字程度】で短く完結させてください。
 3. 語尾は必ず「${isShiro ? '〜ホ！／〜ホな／〜ホ♪' : '〜ニャ！／〜ニャン♪／〜ニャ🐾'}」を自然に使ってください。
-4. 話の内容に最も適した感情ポーズ（emotion）を ["happy", "thinking", "idle", "yawn"] から1つ選んでください。
+4. 話の内容に最も適した感情ポーズ（emotion）を ["happy", "thinking", "idle"] から1つ選んでください。
    - 嬉しい・楽しい・おやつ・大好きな気持ち ➔ "happy"
    - 場所の観察・街並み・天気・豆知識・疑問 ➔ "thinking"
    - 自然な挨拶・見守り・寄り添い ➔ "idle"
-   - 眠い・夜更かし・リラックス ➔ "yawn"
-5. 出力は以下のJSON形式【のみ】を出力してください。
-{"display": "表示用セリフ", "speech": "よみがな入り発話セリフ", "emotion": "happy|thinking|idle|yawn"}
+5. "speech" には、VOICEVOXが自然に息継ぎできるよう、呼びかけや文節の区切りに必ず「、」（読点）を入れてください。
+6. 出力は以下のJSON形式【のみ】を出力してください。
+{"display": "表示用セリフ", "speech": "よみがな入り自然息継ぎ発話セリフ", "emotion": "happy|thinking|idle"}
 `;
 
     const cleanModel = FIXED_LITE_MODELS[0].replace(/^models\//, '');
@@ -663,7 +669,7 @@ class AIThoughtEngine {
             return {
               display: norm.display,
               speech: parsed.speech ? TextFormatter.formatSpeechText(parsed.speech) : norm.speech,
-              emotion: ['happy', 'thinking', 'idle', 'yawn'].includes(parsed.emotion) ? parsed.emotion : 'idle'
+              emotion: ['happy', 'thinking', 'idle'].includes(parsed.emotion) ? parsed.emotion : 'idle'
             };
           }
         }
@@ -802,7 +808,8 @@ const AppCore = {
     lastUserTalkTime: Date.now(),
     isShiritoriActive: false,
     recentSoliloquyHistory: [],
-    bgLocationTimer: null // 穏やかなバックグラウンドGPS自動追従タイマー
+    bgLocationTimer: null,
+    chatResizeObserver: null
   },
 
   audio: new AudioSpeechEngine(),
@@ -1021,7 +1028,6 @@ const AppCore = {
     }
   },
 
-  /* ★ 穏やかなバックグラウンドGPS自動追従タイマー（通常2分、高速移動時1分間隔） */
   _startBackgroundLocationWatcher() {
     if (this.state.bgLocationTimer) clearInterval(this.state.bgLocationTimer);
 
@@ -1032,7 +1038,6 @@ const AppCore = {
       } catch(e) {}
     };
 
-    // 初期化後90秒ごとに自動測位（移動中ならヘッダーが静かに最新化）
     this.state.bgLocationTimer = setInterval(runCheck, 100000);
   },
 
@@ -1058,6 +1063,7 @@ const AppCore = {
     this._bindPhotoLightboxUI();
     this._bindPhotoUploadUI();
     this._bindOrientationWatcher();
+    this._bindChatResizeObserver();
     this._bindScrollToBottomUI();
     this._bindDeviceWakeWatcher();
     this._bindChatTextInputUI();
@@ -1098,7 +1104,6 @@ const AppCore = {
     Logger.log(`[AppCore] システム稼働！パートナー: ${getCurChar().name}`, "success");
   },
 
-  /* ★ 全画面（フルスクリーン）表示切替UI連携 */
   _bindFullscreenUI() {
     const fsBtn = document.getElementById('top-fullscreen-btn');
     const fsIcon = document.getElementById('fullscreen-btn-icon');
@@ -1198,8 +1203,6 @@ const AppCore = {
       this.handleUserInput(text);
 
       this._scrollToLatest(true);
-      setTimeout(() => this._scrollToLatest(true), 250);
-      setTimeout(() => this._scrollToLatest(true), 500);
     };
 
     sendBtn.addEventListener('click', () => doSubmit());
@@ -1266,7 +1269,7 @@ const AppCore = {
     const box = document.getElementById('chat-timeline');
     if (!box) return;
 
-    const executeScroll = () => {
+    requestAnimationFrame(() => {
       try {
         if (box.lastElementChild) {
           box.lastElementChild.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
@@ -1276,11 +1279,31 @@ const AppCore = {
       } catch(e) {
         box.scrollTop = box.scrollHeight + 140;
       }
-    };
+    });
+  },
 
-    executeScroll();
-    setTimeout(executeScroll, 60);
-    setTimeout(executeScroll, 200);
+  /* ★ Web標準 ResizeObserver による単一・構造的チャット枠自動追従（画面回転・キーボード・伸縮対応） */
+  _bindChatResizeObserver() {
+    const box = document.getElementById('chat-timeline');
+    if (!box || !('ResizeObserver' in window)) return;
+
+    if (this.state.chatResizeObserver) {
+      this.state.chatResizeObserver.disconnect();
+    }
+
+    let isFirstObserve = true;
+    this.state.chatResizeObserver = new ResizeObserver(() => {
+      if (isFirstObserve) {
+        isFirstObserve = false;
+        return;
+      }
+      const distFromBottom = box.scrollHeight - (box.scrollTop + box.clientHeight);
+      if (distFromBottom < 160) {
+        this._scrollToLatest(false);
+      }
+    });
+
+    this.state.chatResizeObserver.observe(box);
   },
 
   _bindScrollToBottomUI() {
@@ -1307,25 +1330,36 @@ const AppCore = {
         this.state.isLandscape = isLandscape;
         if (this.avatar) this.avatar.triggerFlipLanding();
         this.audio.playEffect('purr');
-        setTimeout(() => { this._scrollToLatest(true); }, 300);
       }
     };
     window.addEventListener('resize', checkOrientation, { passive: true });
     this.state.isLandscape = (window.innerWidth > window.innerHeight);
   },
 
-  /* ★ 完全動的・シチュエーション連動自発おしゃべり監視エンジン（Gemini動的生成 ＆ 動的変数フォールバック ＆ 感情ポーズ自然連動 ＆ 案A消音完全同期） */
+  /* ★ 完全動的自発おしゃべり ＆ 案A無言あくび完全分離エンジン */
   _startIdleSoliloquyWatcher() {
     if (this.state.idleSoliloquyTimer) clearInterval(this.state.idleSoliloquyTimer);
 
     this.state.idleSoliloquyTimer = setInterval(async () => {
       const chatterFreq = localStorage.getItem('kuro_chatter_frequency') || 'normal';
+      const now = Date.now();
+      const idleTime = now - this.state.lastActivityTime;
+
+      // 【案A 生体モーション】おしゃべりオフ時、または12分以上静かな時にたまに無言であくび・伸び
+      if (idleTime > 720000 && this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing && !this.state.isThinking && this.avatar) {
+        if (Math.random() < 0.35) {
+          this.avatar.triggerYawn();
+          this.avatar.setEmotion('idle');
+          this.resetActivityTimer();
+          return;
+        }
+      }
+
       if (chatterFreq === 'off') return;
 
       const requiredIntervalMs = (chatterFreq === 'active') ? 180000 : 600000;
-      const now = Date.now();
 
-      const isEligible = (now - this.state.lastActivityTime) > requiredIntervalMs &&
+      const isEligible = idleTime > requiredIntervalMs &&
         this.state.isRunning &&
         !this.audio.isSpeaking &&
         !this.audio.isSpeechProducing &&
@@ -1338,7 +1372,6 @@ const AppCore = {
 
       this.state.lastActivityTime = now;
 
-      // 現在地・速度の最新状態を取得
       await LocationProvider.fetchLocationOnDemand(false);
 
       const timeInfo = TimeProvider.getCurrentInfo();
@@ -1352,7 +1385,6 @@ const AppCore = {
       const townArea = LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
       const locType = isMovingFast ? '移動中' : (isAtWork ? '会社・職場' : (isAtHome ? '自宅・お家' : 'お出かけ中'));
 
-      // 記憶や直近の日記から伏線キーワードを抽出
       const memorySnippet = (this.memories && this.memories.length > 0) ? this.memories[Math.floor(Math.random() * this.memories.length)] : "";
       const latestDiary = StorageManager.getDiary(timeInfo.lifeLogKey, cur.id) || StorageManager.loadAllDiaries(cur.id)[0];
       let diarySnippet = "";
@@ -1365,7 +1397,6 @@ const AppCore = {
       let chosenSpeech = "";
       let chosenEmotion = "idle";
 
-      // 1. Gemini AIによる完全動的生成（APIキー設定時）
       const soliloquyContext = {
         timeInfo, weather, temp, townArea, locType,
         isAtHome, isAtWork, isMovingFast, speedKmh: LocationProvider.speedKmh,
@@ -1379,7 +1410,6 @@ const AppCore = {
         chosenEmotion = aiResult.emotion || 'idle';
       }
 
-      // 2. フォールバック（動的変数埋め込み型テンプレート ＆ 重複完全防止）
       if (!chosenPhrase) {
         const templates = this._getDynamicSoliloquyTemplates(isShiro, {
           townArea, weather, temp, timeInfo, isMovingFast, isAtWork, isAtHome,
@@ -1387,7 +1417,6 @@ const AppCore = {
           ownerCall: cur.ownerCall
         });
 
-        // 直近5回で使っていないものを優先抽出
         const filteredTemplates = templates.filter(t => !this.state.recentSoliloquyHistory.includes(t.text));
         const pool = (filteredTemplates.length > 0) ? filteredTemplates : templates;
         const selected = pool[Math.floor(Math.random() * pool.length)];
@@ -1399,135 +1428,122 @@ const AppCore = {
 
       if (!chosenPhrase) return;
 
-      // 履歴登録（直近5件維持）
       this.state.recentSoliloquyHistory.unshift(chosenPhrase);
       if (this.state.recentSoliloquyHistory.length > 6) {
         this.state.recentSoliloquyHistory.pop();
       }
 
-      // タイムライン描画
       const b = this.renderBubble('model', chosenPhrase);
       if (b) {
         b.style.opacity = '0.94';
         b.style.borderStyle = 'dashed';
       }
 
-      // セリフ感情に応じた表情・ポーズのアニメーション連動
-      if (this.avatar) {
-        if (chosenEmotion === 'yawn') {
-          this.avatar.triggerYawn();
-          this.avatar.setEmotion('idle');
-        } else if (chosenEmotion === 'happy') {
-          this.avatar.setEmotion('happy');
-        } else if (chosenEmotion === 'thinking') {
-          this.avatar.setEmotion('thinking');
-        } else {
-          this.avatar.setEmotion('talking');
-        }
-
-        setTimeout(() => {
-          if (!this.audio.isSpeaking && this.avatar && this.state.isRunning) {
+      // ★ 中央音声ライフサイクルに紐付け、再生開始で感情ポーズ・終了で確実にidle復帰
+      this.audio.speak(
+        chosenSpeech,
+        null,
+        () => {
+          if (this.avatar && this.state.isRunning) {
+            this.avatar.setEmotion(chosenEmotion === 'happy' ? 'happy' : (chosenEmotion === 'thinking' ? 'thinking' : 'talking'));
+          }
+        },
+        () => {
+          if (this.avatar && this.state.isRunning) {
             this.avatar.setEmotion('idle');
           }
-        }, 2500);
-      }
-
-      // ★ 案A消音マナーモード完全同期
-      if (!this.audio.isMuted) {
-        this.audio.speak(chosenSpeech, null, null, null, null, chosenPhrase);
-      } else {
-        Toast.show(chosenPhrase, "info", 3200);
-      }
+        },
+        null,
+        chosenPhrase
+      );
     }, 10000);
   },
 
-  /* ★ 動的変数埋め込み型セリフ辞書（フォールバック時も状況に完全に合致） */
+  /* ★ 動的変数埋め込み型セリフ辞書（案A: おしゃべり感情はhappy/thinking/idleのみ＆自然な息継ぎ読点を完備） */
   _getDynamicSoliloquyTemplates(isShiro, v) {
     const list = [];
     const h = v.timeInfo.hours;
 
     if (isShiro) {
-      // --- ホウ博士 ---
       if (v.isMovingFast) {
         list.push(
-          { text: `時速約${v.speedKmh}kmで移動中ホ！${v.townArea}の街並みが流れるように過ぎていくホな！🦉`, emotion: 'thinking' },
-          { text: `揺れを検知したホ…！飛ばされないよう助手の腕にしがみつくホ！🦉`, emotion: 'happy' },
-          { text: `高速移動は計算が捗るホ！${v.townArea}のスポットも車窓から観測中ホ！🦉`, emotion: 'thinking' }
+          { text: `時速約${v.speedKmh}kmで移動中ホ！${v.townArea}の街並みが、流れるように過ぎていくホな！🦉`, speech: `じそくやく${v.speedKmh}キロでいどーちゅーホ！${v.townArea}のまちなみが、ながれるよーにすぎていくホな！`, emotion: 'thinking' },
+          { text: `揺れを検知したホ…！飛ばされないよう、助手の腕にしがみつくホ！🦉`, speech: `ゆれをけんちしたホ…！とばされないよー、じょしゅのうでにしがみつくホ！`, emotion: 'happy' },
+          { text: `高速移動は計算が捗るホ！${v.townArea}のスポットも、車窓から観測中ホ！🦉`, speech: `こーそくいどーはけいさんがはかどるホ！${v.townArea}のスポットも、しゃそーからかんそくちゅーホ！`, emotion: 'thinking' }
         );
       } else if (v.isAtWork) {
         list.push(
-          { text: `職場拠点での知的フィールドワーク、順調ホか？適度に息抜きするが良いホ！🦉`, emotion: 'idle' },
-          { text: `${v.ownerCall}のデスクの隅で静かに待機中ホ。集中を乱さぬよう見守っているホな。🦉`, emotion: 'idle' },
-          { text: `ふぁ〜あ…デスクワークお疲れ様ホ！背筋をぐーっと伸ばすホ！🦉`, emotion: 'yawn' }
+          { text: `職場拠点での知的フィールドワーク、順調ホか？適度に息抜きするが良いホ！🦉`, speech: `しょくばきょてんでのちてきフィールドワーク、じゅんちょーホか？てきどにいきぬきするがよいホ！`, emotion: 'idle' },
+          { text: `${v.ownerCall}のデスクの隅で、静かに待機中ホ。集中を乱さぬよう見守っているホな。🦉`, speech: `${v.ownerCall}のデスクのすみで、しずかにたいきちゅーホ。しゅうちゅーをみださぬよーみまもっているホな。`, emotion: 'idle' },
+          { text: `デスクワークお疲れ様ホ！背筋をぐーっと伸ばして、深呼吸するホ！🦉`, speech: `デスクワークおつかれさまホ！せすじをぐーっとのばして、しんこきゅーするホ！`, emotion: 'idle' }
         );
       } else if (v.isAtHome) {
         if (h >= 5 && h < 11) {
           list.push(
-            { text: `朝の空気は澄んでいて計算が捗るホ！気温は${v.temp}℃、今日も知的に励むホ！🦉`, emotion: 'happy' },
-            { text: `${v.ownerCall}、おはようホ！今日の天気は「${v.weather}」ホな！良き一日にするホ！🦉`, emotion: 'idle' }
+            { text: `朝の空気は澄んでいて、計算が捗るホ！気温は${v.temp}℃、今日も知的に励むホ！🦉`, speech: `あさのくうきはすんでいて、けいさんがはかどるホ！きおんは${v.temp}ど、きょーもちてきにはげむホ！`, emotion: 'happy' },
+            { text: `${v.ownerCall}、おはようホ！今日の天気は「${v.weather}」ホな！良き一日にするホ！🦉`, speech: `${v.ownerCall}、おはようホ！きょーのてんきは、${v.weather}ホな！よきいちにちにするホ！`, emotion: 'idle' }
           );
         } else if (h >= 22 || v.timeInfo.isLateNight) {
           list.push(
-            { text: `ふぁ〜あ…夜更かしは研究の敵ホよ。そろそろ羽を休めて眠るが良いホ…💤🦉`, emotion: 'yawn' },
-            { text: `もう${v.timeInfo.clock}ホ！明日のフィールドワークに備えて睡眠を取るホ！🦉`, emotion: 'thinking' }
+            { text: `夜更かしは研究の大敵ホよ。そろそろ羽を休めて、眠るが良いホ…💤🦉`, speech: `よふかしはけんきゅーのたいてきホよ。そろそろはねをやすめて、ねむるがよいホ…`, emotion: 'idle' },
+            { text: `もう${v.timeInfo.clock}ホ！明日のフィールドワークに備えて、しっかり睡眠を取るホ！🦉`, speech: `もう${v.timeInfo.clock}ホ！あしたのフィールドワークにそなえて、しっかりすいみんをとるホ！`, emotion: 'thinking' }
           );
         } else {
           list.push(
-            { text: `いまの気温は${v.temp}℃、天気は${v.weather}ホな。お家の中は絶妙な室温で快適ホ！🦉`, emotion: 'idle' },
-            { text: `助手の肩の上は、ボクの爪に一番しっくり馴染む特等席ホ！🦉`, emotion: 'happy' },
-            { text: `未来の研究所に戻る計算式を練っているホ…でも助手との時間も悪くないホな。🦉`, emotion: 'thinking' },
-            { text: `もぐもぐ…木の実をかじる音が頭蓋に心地よく響くホ！🌰🦉`, emotion: 'happy' }
+            { text: `いまの気温は${v.temp}℃、天気は${v.weather}ホな。お家の中は、絶妙な室温で快適ホ！🦉`, speech: `いまのきおんは${v.temp}ど、てんきは${v.weather}ホな。おうちのなかは、ぜつみょーなしつおんでかいてきホ！`, emotion: 'idle' },
+            { text: `助手の肩の上は、ボクの爪に一番しっくり馴染む特等席ホ！🦉`, speech: `じょしゅのかたのうえは、ボクのつめにいちばんしっくりなじむとくとうせきホ！`, emotion: 'happy' },
+            { text: `未来の研究所に戻る計算式を練っているホ…でも、助手との時間も悪くないホな。🦉`, speech: `みらいのけんきゅーじょにもどるけいさんしきをねっているホ…でも、じょしゅとのじかんもわるくないホな。`, emotion: 'thinking' },
+            { text: `もぐもぐ…木の実をかじる音が、頭蓋に心地よく響くホ！🌰🦉`, speech: `もぐもぐ…きのみをかじるおとが、ずがいにここちよくひびくホ！`, emotion: 'happy' }
           );
           if (v.memorySnippet) {
-            list.push({ text: `そういえば、「${v.memorySnippet}」の件、ボクも記憶に留めているホ！🦉`, emotion: 'thinking' });
+            list.push({ text: `そういえば、「${v.memorySnippet}」の件、ボクも記憶に留めているホ！🦉`, speech: `そーいえば、${v.memorySnippet}のけん、ボクもきおくにとどめているホ！`, emotion: 'thinking' });
           }
         }
       } else {
         list.push(
-          { text: `いまは【${v.townArea}】をフィールドワーク中ホ！新たな発見がありそうホな！🦉`, emotion: 'thinking' },
-          { text: `お外の気温は${v.temp}℃ホ！${v.townArea}の地理的条件をじっくり観察中ホ！🦉`, emotion: 'idle' }
+          { text: `いまは【${v.townArea}】をフィールドワーク中ホ！新たな発見がありそうホな！🦉`, speech: `いまは${v.townArea}をフィールドワークちゅーホ！あらたなはっけんがありそーホな！`, emotion: 'thinking' },
+          { text: `お外の気温は${v.temp}℃ホ！${v.townArea}の地理的条件を、じっくり観察中ホ！🦉`, speech: `おそとのきおんは${v.temp}どホ！${v.townArea}のちりてきじょーけんを、じっくりかんそくちゅーホ！`, emotion: 'idle' }
         );
       }
     } else {
-      // --- クロちゃん ---
       if (v.isMovingFast) {
         list.push(
-          { text: `おやびん、ビューンって移動中ニャ！${v.townArea}の景色が流れてワクワクするニャン♪🐾`, emotion: 'happy' },
-          { text: `電車揺れるニャ〜！おやびんのポケットからこっそりお顔出してるニャ！🐾`, emotion: 'thinking' },
-          { text: `時速${v.speedKmh}キロニャ！風を切るスピード感、クロ大好きニャン♡🐾`, emotion: 'happy' }
+          { text: `おやびん、ビューンって移動中ニャ！${v.townArea}の景色が流れて、ワクワクするニャン♪🐾`, speech: `おやびん、ビューンっていどーちゅーニャ！${v.townArea}のけしきがながれて、わくわくするニャン♪`, emotion: 'happy' },
+          { text: `電車揺れるニャ〜！おやびんのポケットから、こっそりお顔出してるニャ！🐾`, speech: `でんしゃゆれるニャ〜！おやびんのポケットから、こっそりおかおだしてるニャ！`, emotion: 'thinking' },
+          { text: `時速${v.speedKmh}キロニャ！風を切るスピード感、クロ大好きニャン♡🐾`, speech: `じそく${v.speedKmh}キロニャ！かぜをきるスピードかん、クロだいすきニャン♡`, emotion: 'happy' }
         );
       } else if (v.isAtWork) {
         list.push(
-          { text: `おやびん、会社でお仕事がんばってて偉いニャ！クロが足元で応援してるニャン♡🐾`, emotion: 'happy' },
-          { text: `パソコンのカタカタ音、心地いいニャ…お膝の上で丸まって見守ってるニャン♪🐾`, emotion: 'idle' },
-          { text: `ふぁ〜あ…おやびん、たまには温かいお茶飲んで一息入れてニャ！🐾`, emotion: 'yawn' }
+          { text: `おやびん、会社でお仕事がんばってて偉いニャ！クロが足元で、応援してるニャン♡🐾`, speech: `おやびん、かいしゃでおしごとがんばっててえらいニャ！クロがあしもとで、おーえんしてるニャン♡`, emotion: 'happy' },
+          { text: `パソコンのカタカタ音、心地いいニャ…お膝の上で丸まって、見守ってるニャン♪🐾`, speech: `パソコンのカタカタおと、ここちいいニャ…おひざのうえでまるまって、みまもってるニャン♪`, emotion: 'idle' },
+          { text: `おやびん、お仕事お疲れ様ニャ！たまには温かいお茶飲んで、一息入れてニャ！🐾`, speech: `おやびん、おしごとおつかれさまニャ！たまにはあたたかいおちゃのんで、ひといきいれてニャ！`, emotion: 'idle' }
         );
       } else if (v.isAtHome) {
         if (h >= 5 && h < 11) {
           list.push(
-            { text: `おやびん、おはようニャ！きょうは「${v.weather}」で気温は${v.temp}℃ニャン♪今日もよろしくニャ！🐾`, emotion: 'happy' },
-            { text: `ふわぁ〜…朝ニャ！お日様の光があたたかくて気持ちいいニャン♪お腹すいたニャ〜🐟🐾`, emotion: 'yawn' }
+            { text: `おやびん、おはようニャ！きょうは「${v.weather}」で、気温は${v.temp}℃ニャン♪今日もよろしくニャ！🐾`, speech: `おやびん、おはようニャ！きょーは${v.weather}で、きおんは${v.temp}どニャン♪きょーもよろしくニャ！`, emotion: 'happy' },
+            { text: `朝ニャ！お日様の光があたたかくて、気持ちいいニャン♪お腹すいたニャ〜🐟🐾`, speech: `あさニャ！おひさまのひかりがあたたかくて、きもちいいニャン♪おなかすいたニャ〜`, emotion: 'happy' }
           );
         } else if (h >= 22 || v.timeInfo.isLateNight) {
           list.push(
-            { text: `ふわぁ〜…おやびん、もう${v.timeInfo.clock}ニャ！夜更かしはお肌によくないニャ、一緒に寝るニャ？💤🐾`, emotion: 'yawn' },
-            { text: `お布団ぬくぬくして待ってるニャン…おやびん、そろそろおやすみニャ？🐾`, emotion: 'idle' }
+            { text: `おやびん、もう${v.timeInfo.clock}ニャ！夜更かしはお肌によくないニャ、一緒に寝るニャ？💤🐾`, speech: `おやびん、もう${v.timeInfo.clock}ニャ！よふかしはおはだによくないニャ、いっしょにねるニャ？`, emotion: 'idle' },
+            { text: `お布団ぬくぬくして待ってるニャン…おやびん、そろそろおやすみニャ？🐾`, speech: `おふとんぬくぬくしてまってるニャン…おやびん、そろそろおやすみニャ？`, emotion: 'idle' }
           );
         } else {
           list.push(
-            { text: `いまお外は${v.temp}℃ニャ！お家の中でぬくぬくお昼寝するの最高だニャン♪🐾`, emotion: 'idle' },
-            { text: `おやびんのお膝、あったかくて大好きなんだニャ〜♡ゴロゴロ言っちゃうニャ！😻`, emotion: 'happy' },
-            { text: `前世の超発明ノート、庭のどこに埋めたっけニャ…？クロ、今度掘り返してみるニャ！💭🐾`, emotion: 'thinking' },
-            { text: `ふぁ〜あ…ちゅ〜る食べたいニャ〜！おやびん、なでなでしてくれたら嬉しいニャン♪🐾`, emotion: 'yawn' }
+            { text: `いまお外は${v.temp}℃ニャ！お家の中でぬくぬく、お昼寝するの最高だニャン♪🐾`, speech: `いまおそとは${v.temp}どニャ！おうちのなかでぬくぬく、おひるねするのさいこーだニャン♪`, emotion: 'idle' },
+            { text: `おやびんのお膝、あったかくて大好きなんだニャ〜♡ゴロゴロ言っちゃうニャ！😻`, speech: `おやびんのおひざ、あったかくてだいすきなんだニャ〜♡ゴロゴロいっちゃうニャ！`, emotion: 'happy' },
+            { text: `前世の超発明ノート、庭のどこに埋めたっけニャ…？クロ、今度掘り返してみるニャ！💭🐾`, speech: `ぜんせのちょーはつめいノート、にわのどこにうめたっけニャ…？クロ、こんどほりかえしてみるニャ！`, emotion: 'thinking' },
+            { text: `ちゅ〜る食べたいニャ〜！おやびん、なでなでしてくれたら、すっごく嬉しいニャン♪🐾`, speech: `ちゅ〜るたべたいニャ〜！おやびん、なでなでしてくれたら、すっごくうれしいニャン♪`, emotion: 'happy' }
           );
           if (v.memorySnippet) {
-            list.push({ text: `おやびん、さっき言ってた「${v.memorySnippet}」、クロちゃんと覚えてるニャン♪🐾`, emotion: 'happy' });
+            list.push({ text: `おやびん、さっき言ってた「${v.memorySnippet}」、クロちゃんと覚えてるニャン♪🐾`, speech: `おやびん、さっきいってた${v.memorySnippet}、クロちゃんとおぼえてるニャン♪`, emotion: 'happy' });
           }
         }
       } else {
         list.push(
-          { text: `いま【${v.townArea}】をお散歩中ニャ！おいしそうなお店や公園はあるかニャ〜？🐾`, emotion: 'thinking' },
-          { text: `お外の空気は${v.temp}℃ニャ！おやびんと並んで歩くの、すっごく楽しいニャン♪🐾`, emotion: 'happy' }
+          { text: `いま【${v.townArea}】をお散歩中ニャ！おいしそうなお店や公園はあるかニャ〜？🐾`, speech: `いま${v.townArea}をおさんぽちゅーニャ！おいしそーなおみせやこーえんはあるかニャ〜？`, emotion: 'thinking' },
+          { text: `お外の空気は${v.temp}℃ニャ！おやびんと並んで歩くの、すっごく楽しいニャン♪🐾`, speech: `おそとのくうきは${v.temp}どニャ！おやびんとならんであるくの、すっごくたのしいニャン♪`, emotion: 'happy' }
         );
       }
     }
@@ -1602,12 +1618,19 @@ const AppCore = {
     this._scrollToLatest(false);
   },
 
+  /* ★ 中央集権音声コールバック（口パク停止・アイドル復帰・安全状態遷移の徹底保証） */
   _setupAudioCallbacks() {
     this.audio.onSpeechStart = () => {
       this.transitionTo('SPEAKING');
+      if (this.avatar && this.state.isRunning) {
+        this.avatar.setEmotion('talking');
+      }
     };
 
     this.audio.onSpeechEnd = () => {
+      if (this.avatar && this.state.isRunning) {
+        this.avatar.setEmotion('idle');
+      }
       if (this.state.isRunning && !this.audio.isReadingAloud && !this.state.isDiaryReading) {
         this.transitionTo('HEARING');
       }
@@ -1895,9 +1918,7 @@ const AppCore = {
 
         this.audio.speak(alertMsg, null, () => {
           this.renderBubble('model', alertMsg);
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
         }, () => {
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
           if (this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
         }, null, alertMsg);
       }
@@ -1963,7 +1984,6 @@ const AppCore = {
     const cur = getCurChar();
     const isShiro = (cur.id === 'shiro');
 
-    // 1. タイマー停止コマンド
     if (/(?:タイマー.*(?:止めて|やめて|消して|ストップ)|アラーム.*(?:止めて|消して|ストップ))/.test(text)) {
       this.cancelKitchenTimer(true);
       const rep = isShiro ? "タイマーを停止したホ！🔔🦉" : "タイマーを止めたニャン🔔🐾";
@@ -1973,7 +1993,6 @@ const AppCore = {
       return;
     }
 
-    // 2. お休み中からの復帰
     if (!this.state.isRunning) {
       this.state.isRunning = true;
       const petContainer = document.getElementById('pet-container');
@@ -2001,7 +2020,6 @@ const AppCore = {
       return;
     }
 
-    // 3. 機能案内
     if (/(?:何ができる|なにができる|何ができるの|なにができるの|何して遊ぶ|なにができるか教えて)/.test(text)) {
       const isAssistant = this.state.isAssistantMode;
       const guideText = isShiro
@@ -2018,14 +2036,12 @@ const AppCore = {
       return;
     }
 
-    // 4. しりとり開始コマンドの検知
     if (/(?:しりとり.*(?:しよ|やろ|しよう|やろう|スタート)|しりとり)/.test(text) && !this.state.isShiritoriActive) {
       this.state.isShiritoriActive = true;
     } else if (/(?:しりとり.*(?:やめ|終わり|おわり|ストップ)|もうやめ)/.test(text)) {
       this.state.isShiritoriActive = false;
     }
 
-    // ★ 5. しりとり進行中における【審判JS完全分離判定】
     if (this.state.isShiritoriActive && this._checkShiritoriUserEnding(text)) {
       this.state.isShiritoriActive = false;
       this.audio.playEffect('bell');
@@ -2040,16 +2056,13 @@ const AppCore = {
 
       this.audio.speak(winMsg, null, () => {
         this.renderBubble('model', winMsg);
-        if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
       }, () => {
-        if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
         this.state.isProcessingInput = false;
         this.transitionTo('HEARING');
       }, null, winMsg);
       return;
     }
 
-    // 6. 日記作成
     const isDiary = /(?:今日|きょう)?(?:の)?(?:絵?日記|にっき|日誌).*(?:書いて|まとめて|記録して)/.test(text);
     if (isDiary) {
       this.audio.playImmediateFiller('think');
@@ -2069,7 +2082,6 @@ const AppCore = {
           this.renderBubble('model', rep);
           this.renderDiaryCard(StorageManager.getTodayDiary());
         }, () => {
-          if (this.avatar) this.avatar.setEmotion('idle');
           this.state.isProcessingInput = false;
         }, null, rep);
       } else {
@@ -2080,7 +2092,6 @@ const AppCore = {
       return;
     }
 
-    // 7. タイマー計測
     if (/(?:タイマー|測って|計って|カウント)/.test(text)) {
       const normText = this._normalizeNumbers(text);
       let totalSec = 0;
@@ -2111,7 +2122,6 @@ const AppCore = {
       }
     }
 
-    // 8. 現在地確認（自宅・会社・移動中・街中の高度判別）
     if (/(?:いまどこ|今どこ|ここどこ|どこにいる)/.test(text)) {
       Toast.show("現在地を確認中…📍", "info", 1500);
       await LocationProvider.fetchLocationOnDemand(false);
@@ -2139,7 +2149,6 @@ const AppCore = {
       return;
     }
 
-    // 9. 時計
     if (/(?:いま何時|今何時)/.test(text)) {
       const info = TimeProvider.getCurrentInfo();
       this.audio.speak(info.spokenClock, null, () => this.renderBubble('model', info.clockDisplay), () => {
@@ -2148,7 +2157,6 @@ const AppCore = {
       return;
     }
 
-    // 10. 日付
     if (/(?:今日何日|きょう何日|何曜日)/.test(text)) {
       const info = TimeProvider.getCurrentInfo();
       this.audio.speak(info.spokenDate, null, () => this.renderBubble('model', info.dateDisplay), () => {
@@ -2157,7 +2165,6 @@ const AppCore = {
       return;
     }
 
-    // 11. 天気・気温
     if (/(?:(?:今日|きょう|いま|現在)?の?(?:天気|気温|温度).*?(?:どれくらい|どう|教えて|なに|何|何度)|(?:天気|気温|温度).*?(?:どう|どんな|教えて)|いま何度|今日何度)/.test(text)) {
       const w = LocationProvider.weather || "快晴";
       const t = LocationProvider.temperature !== null ? `${LocationProvider.temperature}度` : "10度";
@@ -2170,7 +2177,6 @@ const AppCore = {
       return;
     }
 
-    // 12. 通常思考（Gemini自然対話へ一任）
     this.executeThought(text);
   },
 
@@ -2199,10 +2205,8 @@ const AppCore = {
       if (res.isTimeout && res.displayText) {
         if (bubble) bubble.textContent = res.displayText;
         this.audio.speak(res.speechText, null, () => {
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
           this._scrollToLatest(true);
         }, () => {
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
           this.state.isProcessingInput = false;
           this.transitionTo('HEARING');
         }, null, res.displayText);
@@ -2238,10 +2242,8 @@ const AppCore = {
               }
             }
           }
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
           this._scrollToLatest(true);
         }, () => {
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
           this.state.isProcessingInput = false;
           this.transitionTo('HEARING');
         }, null, finalDisplay);
@@ -2252,7 +2254,6 @@ const AppCore = {
 
         if (bubble) bubble.textContent = fb;
         this.audio.speak(fb, null, () => {}, () => {
-          if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
           this.state.isProcessingInput = false;
           this.transitionTo('HEARING');
         }, null, fb);
@@ -2264,7 +2265,6 @@ const AppCore = {
 
       if (bubble) bubble.textContent = errReply;
       this.audio.speak(errReply, null, () => {}, () => {
-        if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
         this.state.isProcessingInput = false;
         this.transitionTo('HEARING');
       }, null, errReply);
@@ -2296,9 +2296,7 @@ const AppCore = {
     }
 
     this.audio.speak(shortPhrase, null, () => {
-      if (this.avatar && this.state.isRunning) this.avatar.setEmotion('talking');
     }, () => {
-      if (this.avatar && this.state.isRunning) this.avatar.setEmotion('idle');
       this.transitionTo('HEARING');
       this.audio.isActionButtonLocked = false;
     }, cooldownMs, shortPhrase);
@@ -2996,7 +2994,6 @@ const AppCore = {
       restoreInput.value = '';
     });
 
-    // 1. 自宅拠点ボタン
     document.getElementById('btn-copy-home-coords')?.addEventListener('click', () => {
       const val = document.getElementById('home-coords-input')?.value.trim();
       if (!val) {
@@ -3026,11 +3023,10 @@ const AppCore = {
       }
     });
 
-    // 2. 会社拠点ボタン
     document.getElementById('btn-copy-work-coords')?.addEventListener('click', () => {
       const val = document.getElementById('work-coords-input')?.value.trim();
       if (!val) {
-        Toast.show("座標が入力されていません", "error");
+        Toast.show("会社の座標が入力されていません", "error");
         return;
       }
       navigator.clipboard.writeText(val).then(() => {
