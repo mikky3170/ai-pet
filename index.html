@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.13] キャッシュバスター強制更新・会社（職場）GPS登録UI新設・おしゃべり頻度切替セグメント追加・スマホ引き伸ばし完全阻止 -->
+<!-- [稼働Ver 作業版 Rev.14] キャッシュバスター強制更新・全画面（フルスクリーン）切替ボタン新設・会社GPS登録UI整合・スマホ引き伸ばし完全阻止 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -13,13 +13,13 @@
 
   <!-- PWA・モバイル設定（端末システム外観追従カラー） -->
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="AIペット🐾">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.5.0_rev13">
+  <link rel="stylesheet" href="style.css?v=v1.5.2_rev14">
 </head>
 <body>
 
@@ -51,8 +51,11 @@
           <span id="status-text" class="status-hearing">👂 聴いてるニャ♪</span>
         </div>
 
-        <!-- 右端：消音ボタン ＆ 日記帳ボタン -->
+        <!-- 右端：全画面ボタン ＆ 消音ボタン ＆ 日記帳ボタン -->
         <div class="top-header-right">
+          <button type="button" class="btn-top-fullscreen" id="top-fullscreen-btn" title="全画面表示切替">
+            <span id="fullscreen-btn-icon">⛶</span>
+          </button>
           <button type="button" class="btn-top-mute" id="top-mute-btn" title="マナーモード（消音）切替">
             <span id="mute-btn-icon">🔊</span>
           </button>
