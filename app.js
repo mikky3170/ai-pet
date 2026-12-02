@@ -1,11 +1,11 @@
 
-// [稼働Ver 作業版 Rev.36] Gemini厳格responseSchema導入・GPS穏やか自動追従タイマー・長文自然息継ぎ連動・自発おしゃべり動的進化・案A消音完全同期
+// [稼働Ver 作業版 Rev.37] 全画面（フルスクリーン）ワンタップ切替連携・Gemini厳格responseSchema・GPS穏やか自動追従・長文自然息継ぎ連動・自発おしゃべり動的進化・案A消音完全同期
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【責務分離】core_engine.js の基盤機能（音声・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
    - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：厳格responseSchemaによるdisplay/speech強制・会社滞在/移動中シチュエーション文脈注入）
-   - MODULE 6: 中央司令塔（AppCore：穏やかなGPSバックグラウンド定期自動追従タイマー・シチュエーション連動動的おしゃべり・案A消音同期）
+   - MODULE 6: 中央司令塔（AppCore：全画面表示切替、穏やかなGPSバックグラウンド定期自動追従タイマー・シチュエーション連動動的おしゃべり・案A消音同期）
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -1049,6 +1049,7 @@ const AppCore = {
     this.applyTheme(savedTheme);
 
     this._bindUI();
+    this._bindFullscreenUI();
     this._bindCustomSettingsUI();
     this._bindKitchenTimerWidgetUI();
     this._bindGlassesAdjusterUI();
@@ -1095,6 +1096,53 @@ const AppCore = {
       }
     }, 500);
     Logger.log(`[AppCore] システム稼働！パートナー: ${getCurChar().name}`, "success");
+  },
+
+  /* ★ 全画面（フルスクリーン）表示切替UI連携 */
+  _bindFullscreenUI() {
+    const fsBtn = document.getElementById('top-fullscreen-btn');
+    const fsIcon = document.getElementById('fullscreen-btn-icon');
+    if (!fsBtn || !fsIcon) return;
+
+    const updateFullscreenStateUI = () => {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement);
+      fsBtn.classList.toggle('is-fullscreen', isFs);
+      fsIcon.textContent = isFs ? '🗗' : '⛶';
+      fsBtn.title = isFs ? "全画面を解除" : "全画面表示にする";
+    };
+
+    fsBtn.addEventListener('click', () => {
+      this.resetActivityTimer();
+      const doc = document;
+      const docEl = document.documentElement;
+
+      const isFs = !!(doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement);
+
+      if (!isFs) {
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
+        if (req) {
+          req.call(docEl).then(() => {
+            updateFullscreenStateUI();
+          }).catch(err => {
+            Logger.log(`[Fullscreen] 全画面リクエスト制限: ${err.message}`, "warn");
+            Toast.show("iPhoneではSafariの共有メニューから「ホーム画面に追加」で全画面アプリとして使えます📱", "info", 4500);
+          });
+        } else {
+          Toast.show("iPhoneではSafariの共有メニューから「ホーム画面に追加」で全画面アプリとして使えます📱", "info", 4500);
+        }
+      } else {
+        const exit = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+        if (exit) {
+          exit.call(doc).then(() => {
+            updateFullscreenStateUI();
+          }).catch(() => {});
+        }
+      }
+    });
+
+    ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(evt => {
+      document.addEventListener(evt, updateFullscreenStateUI, { passive: true });
+    });
   },
 
   _bindChatTextInputUI() {
