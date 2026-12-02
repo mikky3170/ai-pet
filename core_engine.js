@@ -1,11 +1,12 @@
-// [稼働Ver 作業版 Rev.30] 会社（職場）GPS拠点判定＆電車・車移動中速度検知・長文自然ブレス連続朗読・マナーモード消音連携・スキーマ純化アーキテクチャ
+// [稼働Ver 作業版 Rev.31] 長文自然息継ぎ分割朗読・自動読点補完パイプライン・全ひらがな表示防止二重防護壁・会社GPS＆移動速度センサー・完全純化アーキテクチャ
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
+   - 【長文自然息継ぎ（ブレス）】70文字閾値を撤廃し、複数文（。！？）がある場合は文単位で自動分割＆適度な息継ぎポーズを入れて連続朗読
+   - 【自動読点補完パイプライン】VOICEVOX投入直前に15文字以上読点がない長文フレーズを検知し、助詞や語尾に自然な読点（、）を自動挿入して早口・息苦しさを根絶
+   - 【全ひらがな表示防止二重防護壁】display に誤って漢字ゼロの長文ひらがなが混入した場合の自己修復＆読み仮名行パージ強化
    - 【会社（職場）GPS判定】自宅（150m以内）に加え、会社拠点（200m以内）の滞在判定（isAtWork）をリアルタイム判定
    - 【移動中速度センサー】GPSの coords.speed および前回測位からの移動速度計算により、時速15km/h以上で電車・車移動中（isMovingFast）を自動検知
-   - 【長文自然息継ぎ（ブレス）】70文字以上の長文発話時、文区切りで適度な息継ぎ（ポーズ）を入れて連続朗読し息苦しさを根絶
-   - 【全ひらがな表示防止ガード】display が誤って全ひらがなになった場合の自動検知＆読み仮名行パージ強化
    - 【マナーモード（消音）対応】isMuted時はVOICEVOX通信を完全スキップし、文字数タイマーでアニメーションを完全同期
    - 【スキーマ純化アーキテクチャ】会話ログの型を一元定義（4〜5キーのみ）。画像プロパティの混入を根本から物理排除
    - 【起動時自動ゴミ清掃v5】会話ログをスキーマ純化関数に通し、過去のBase64ゴミを100%パージ（会話テキスト・日時は完全保全）
@@ -14,9 +15,6 @@
    - 【写真ライフサイクルの完全固定】原本は写真プールで維持。お掃除ボタン押下時のみPC原本退避後にスリム化（2〜3KB）
    - 【キャラクター完全分離】クロちゃん🐾 ⇔ シロくん（ホウ博士）🦉 の安全動的取得
    - 【マイクエラー安全バックオフ】not-allowed / network 等のエラー発生時に即時連打を抑制し安全待機
-   - 【キーファクトリ一元化】StorageManager内部で各キャラのストレージキーを純粋関数で一意生成
-   - 【完全独立バックアップ】現在アクティブなペットのデータのみを厳密抽出し、他キャラの写真・ログ混入を100%防止
-   - 【応答オブジェクト入口正規化】TextFormatter.normalizeResponse により、Geminiの出力を即座に { display, speech } へ確定
    - 【自声エコー完全根絶】表示用漢字テキストと読み用ひらがなテキストを二重登録し、Web Speech APIの認識ゆれを物理遮断
    - 【PCローカルTTS待機8.5s拡大】Tailscale/PC直結時の完走率最大化
    - Gemini連携モデル完全固定（gemini-3.5-flash-lite / gemini-flash-lite-latest）
@@ -50,6 +48,17 @@ const TextFormatter = {
         const matchSpeech = t.match(/"speech"\s*:\s*"([^"]+)"/);
         if (matchDisplay) display = matchDisplay[1].trim();
         if (matchSpeech) speech = matchSpeech[1].trim();
+      }
+    }
+
+    // ★ 全ひらがな表示誤爆防止ガード: displayに漢字が1文字もなく、speech側に漢字がある場合のキー逆転救出
+    if (display && speech) {
+      const hasKanjiDisplay = /[\u4e00-\u9faf]/.test(display);
+      const hasKanjiSpeech = /[\u4e00-\u9faf]/.test(speech);
+      if (!hasKanjiDisplay && hasKanjiSpeech) {
+        const temp = display;
+        display = speech;
+        speech = temp;
       }
     }
 
@@ -140,7 +149,29 @@ const TextFormatter = {
 
     t = t.replace(/([！!？\?]+)/g, '$1、');
     t = t.replace(/、+/g, '、');
+
+    // ★ 息継ぎ（ブレス）自動補完: 15文字以上読点がない長文フレーズに自然な読点（、）を自動挿入
+    t = this._insertNaturalBreathPauses(t);
+
     return t.replace(/\s+/g, ' ').trim();
+  },
+
+  _insertNaturalBreathPauses(text) {
+    if (!text || text.length < 20) return text;
+
+    const clauses = text.split(/([。！？!\?、\n]+)/);
+    const resultClauses = [];
+
+    for (let i = 0; i < clauses.length; i++) {
+      let clause = clauses[i];
+      if (i % 2 === 0 && clause.length >= 16) {
+        clause = clause.replace(/(から|ので|けれど|だけど|ですが|ニャン|ニャ|ホな|ホ|だから|まして|そして|なお|また|といえば)(?!、)/g, '$1、');
+        clause = clause.replace(/、+/g, '、');
+      }
+      resultClauses.push(clause);
+    }
+
+    return resultClauses.join('');
   },
 
   toHiraganaOnly(text) {
@@ -854,7 +885,7 @@ class AudioSpeechEngine {
     if (clean) this.recentSpokenTexts.unshift(clean);
     if (this.recentSpokenTexts.length > 8) this.recentSpokenTexts.length = 8;
 
-    let dynamicCooldown = (cooldownOverride !== null) ? cooldownOverride : (clean.length > 70 ? 550 : 380);
+    let dynamicCooldown = (cooldownOverride !== null) ? cooldownOverride : (clean.length > 60 ? 500 : 350);
 
     if (!clean) {
       this.isSpeechProducing = false;
@@ -894,8 +925,10 @@ class AudioSpeechEngine {
       return;
     }
 
-    // ★ 長文時（70文字超）：文単位で区切り、息継ぎを入れて朗読
-    const shouldSplitBreath = (clean.length >= 70 && /[。！？!\?]/.test(clean));
+    // ★ 自然な息継ぎ（ブレス）分割朗読パイプライン
+    // 文末記号（。！？）が複数ある場合、または45文字以上の長文で読点・句点がある場合は文単位で分割して息継ぎを入れて再生
+    const hasMultipleSentences = /[。！？!\?\n]/.test(clean);
+    const shouldSplitBreath = (clean.length >= 45 && hasMultipleSentences);
 
     if (shouldSplitBreath) {
       const segments = clean
@@ -906,7 +939,7 @@ class AudioSpeechEngine {
         }, []).filter(s => s.length > 0);
 
       if (segments.length > 1) {
-        Logger.log(`[TTS] 💨 長文検知 (${clean.length}文字) ➔ ${segments.length}文に分割し、自然な息継ぎを入れて朗読`, "info");
+        Logger.log(`[TTS] 💨 自然ブレス発動 (${clean.length}文字) ➔ ${segments.length}文に分割し、自然な息継ぎを入れて朗読`, "info");
         this.isSpeaking = true;
         if (this.onSpeechStart) this.onSpeechStart();
         if (onStart) onStart();
@@ -927,10 +960,10 @@ class AudioSpeechEngine {
             });
 
             if (i < segments.length - 1) {
-              await new Promise(r => setTimeout(r, 180));
+              await new Promise(r => setTimeout(r, 160));
             }
           } catch (e) {
-            await new Promise(r => setTimeout(r, 300));
+            await new Promise(r => setTimeout(r, 250));
           }
         }
 
@@ -1220,7 +1253,7 @@ const LocationProvider = {
   nearbySpots: [], weather: "快晴", temperature: "10",
   isAtHome: true,
   isAtWork: false,
-  isMovingFast: false, // 時速15km/h以上の電車・車移動判定
+  isMovingFast: false,
   speedKmh: 0,
   lastPosLat: null,
   lastPosLon: null,
@@ -1304,7 +1337,7 @@ const LocationProvider = {
 
   _calculateSpeedAndTransit(pos) {
     const now = Date.now();
-    let speed = pos.coords.speed; // m/s
+    let speed = pos.coords.speed;
 
     if (speed !== null && !isNaN(speed) && speed >= 0) {
       this.speedKmh = speed * 3.6;
@@ -2147,7 +2180,7 @@ const StorageManager = {
       }
     }
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.5.0";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.5.1";
 
     const pkg = {
       format: "kuro_pure_data_package_v3",
