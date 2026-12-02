@@ -1,10 +1,10 @@
-// [稼働Ver 作業版 Rev.39] 自然息継ぎGemini句読点位置厳格整合・案A自発おしゃべり無言あくび完全分離・中央音声ライフサイクル口パク自動同期・ResizeObserver単一自動追従
+// [稼働Ver 作業版 Rev.41] 「だーれだ？」「これなんだ？」もの当てクイズ・ファッション＆表情観察対面エンタメ・無音インカメラ完全UI統合
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
-   - 【責務分離】core_engine.js の基盤機能（音声・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
+   - 【責務分離】core_engine.js の基盤機能（音声・CameraProvider・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
-   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：厳格responseSchema・VOICEVOX自然息継ぎ句読点位置整合・会社滞在/移動中シチュエーション文脈注入）
-   - MODULE 6: 中央司令塔（AppCore：全画面表示切替、ResizeObserverによる単一チャット枠追従、案A無言あくび完全分離、中央音声ライフサイクル同期）
+   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：インカメラ対面認識・家族/友達/同僚お顔照合プロンプト・もの当てクイズプロンプト・VOICEVOX自然息継ぎ句読点位置整合）
+   - MODULE 6: 中央司令塔（AppCore：お顔登録モーダルイベント、完全無音キャプチャ対話、ResizeObserverによる単一チャット枠追従、中央音声ライフサイクル同期）
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -412,7 +412,62 @@ class AIThoughtEngine {
     return contents;
   }
 
-  async generateReply(promptText, rawLogs, characterPlugin, memories, photoBase64 = null) {
+  /* ★ インカメラ対面・お顔照合用プロンプト文脈ビルダー */
+  _buildFaceRecognitionContext(faces, userPrompt) {
+    const isDareDa = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて)/.test(userPrompt);
+    const isSmileOrHenkao = /(?:笑顔|にっこり|笑って|変顔|表情)/.test(userPrompt);
+    const isFashion = /(?:服|服装|格好|似合|ネクタイ|ファッション)/.test(userPrompt);
+
+    let specificGameInstruction = "";
+    if (isDareDa) {
+      specificGameInstruction = `
+【最優先ゲーム演出：「だーれだ？当てっこクイズ」】
+・ユーザーは「だーれだ？」とお顔当てっこゲームを仕掛けています！
+・即答するのではなく、「う〜ん、じーっと見てるニャ…」「あ！〇〇さんだニャ！大正解〜！！🎉」のように、クイズのタメを作って楽しくハイテンションに正解発表してください。
+・もし名簿の誰にも合致しない場合は、「う〜ん…あ！はじめましてのお友達かニャ？お名前教えてほしいニャ🐾」と可愛く答えてください。`;
+    } else if (isSmileOrHenkao) {
+      specificGameInstruction = `
+【最優先ゲーム演出：「笑顔・変顔・表情判定」】
+・写っている表情（にっこり笑顔、変顔、真面目な顔、眠そう、お疲れ）をじっくり観察してください。
+・笑顔なら「100点満点の最高のにっこり笑顔ニャ〜！✨」と褒めちぎり、変顔なら「あはは！すっごい面白いお顔ニャ！クロも負けないニャ〜！🐾」とノリノリで返してください。
+・疲れて見えそうなら「ちょっとお目々が眠そうかニャ？今日もお疲れ様ニャ、よしよしだニャン♡」と温かく気遣ってください。`;
+    } else if (isFashion) {
+      specificGameInstruction = `
+【最優先ゲーム演出：「ファッションチェック＆服装観察」】
+・カメラに写っているお洋服の色や柄、スタイル（メガネ、シャツ、上着など）を具体的に1点以上取り上げて褒めてください。
+・例：「鮮やかな青いシャツがとっても似合ってるニャ！清潔感バッチリニャン♪」`;
+    }
+
+    if (!Array.isArray(faces) || faces.length === 0) {
+      return `\n【現在登録されている人物名簿】: まだ誰も登録されていません。写っている人が初対面のお友達か、飼い主さん自身か優しく尋ねたり、表情や服装（色やメガネなど）を褒めてください。${specificGameInstruction}`;
+    }
+
+    const relationLabel = { family: '家族', friend: 'お友達', colleague: '会社の同僚' };
+    const listText = faces.map(f => `・【${relationLabel[f.relation] || 'お友達'}】名前:「${f.name}」${f.note ? ` (補足:${f.note})` : ''}`).join('\n');
+
+    return `\n【現在登録されている人物名簿（照合用）】
+${listText}
+
+【対面・お顔認識の絶対ルール】
+1. カメラに写っている人物の特徴（髪型、メガネの有無、目元、表情、服装のトーン）をよく観察してください。
+2. 上記の名簿に登録されている人物（特に家族のおやびん、同僚、お友達）と合致しそうな場合は、その名前を呼んで親しげにお話ししてください。
+   - 【同僚】の場合: 「おやびんの同僚の〇〇さん」「お仕事お疲れ様」など、飼い主の職場仲間として敬意と親しみを持って接する。
+   - 【家族】の場合: 「家族の〇〇ちゃん/くん」「お家でくつろいでニャ」など、あたたかく迎える。
+   - 【お友達】の場合: 「おやびんのお友達の〇〇さん」「遊びに来てくれて嬉しい」と歓迎する。
+3. もし名簿の誰にも当てはまらない場合は、知らない人として「はじめましてニャ！おやびんのお友達か同僚の方かニャ？お名前教えてほしいニャ🐾」と可愛く挨拶してください。
+4. 表情（笑顔、真面目な顔、眠そう、お疲れ）や、着ているお洋服・メガネ・髪型の特徴にも一言触れて、温かく元気づけてください。${specificGameInstruction}`;
+  }
+
+  /* ★ もの当てクイズ専用プロンプト文脈ビルダー */
+  _buildThingQuizContext() {
+    return `\n【最優先ゲーム演出：「これなんだ？もの当てクイズ」】
+・ユーザーはカメラに身の回りの物（ペン、スマホ、マグカップ、メガネ、お菓子、ぬいぐるみ、鍵、時計など）をかざして、「これなんだ？」とクイズを出しています！
+・画像の中央や手前に大きく写っている物体をじっくり観察し、何であるかをズバリ特定してください。
+・答えるときは「じーっ…観察中ニャ…」「これは【〇〇】ニャ！当たったかニャ？🐾」のように、ペットらしい好奇心いっぱいの仕草と自信満々の正解発表を行ってください。
+・もし特徴的な色や形（例: 赤いマグカップ、可愛い猫のペン）があれば、その特徴にも触れて楽しそうに語ってください。`;
+  }
+
+  async generateReply(promptText, rawLogs, characterPlugin, memories, photoBase64 = null, isFaceRecognition = false, isThingQuiz = false) {
     if (!this.apiKey) return { success: false, error: "NO_API_KEY" };
 
     this.isUserCancelled = false;
@@ -459,6 +514,15 @@ class AIThoughtEngine {
       }
     }
 
+    const cur = getCurChar();
+    const curFaces = StorageManager.loadFaceDirectory(cur.id);
+
+    if (isFaceRecognition) {
+      situationContext += this._buildFaceRecognitionContext(curFaces, promptText);
+    } else if (isThingQuiz) {
+      situationContext += this._buildThingQuizContext();
+    }
+
     const context = {
       timeInfo, weather, temp, townArea,
       isAtHome, isAtWork, isMovingFast,
@@ -468,7 +532,6 @@ class AIThoughtEngine {
       situationContext
     };
 
-    const cur = getCurChar();
     let systemPrompt = cur.buildSystemPrompt ? cur.buildSystemPrompt(context) : "";
 
     let lengthInstruction = "";
@@ -562,6 +625,11 @@ class AIThoughtEngine {
 
             const norm = TextFormatter.normalizeResponse(replyRaw);
 
+            // 対面観察メモの自動蓄積（日中の観察結果を保存）
+            if (isFaceRecognition && norm.display) {
+              StorageManager.saveDailyFaceObservation(norm.display, cur.id);
+            }
+
             let cards = [];
             if (isAssistant) {
               cards = this._extractActionCardsByAITags(replyRaw, promptText, townArea);
@@ -605,7 +673,7 @@ class AIThoughtEngine {
     return { success: false, isTimeout: true, normalized: timeoutNorm, displayText: timeoutNorm.display, speechText: timeoutNorm.speech, game: null };
   }
 
-  /* ★ 超軽量・完全動的自発独り言（おしゃべり）生成エンジン（案A: 感情ポーズをhappy/thinking/idleに限定＆自然息継ぎ句読点） */
+  /* ★ 超軽量・完全動的自発独り言（おしゃべり）生成エンジン */
   async generateSoliloquy(info) {
     if (!this.apiKey) return null;
 
@@ -729,7 +797,14 @@ class AIThoughtEngine {
     const cur = getCurChar();
 
     const filteredLogs = dailyAllLogs.filter(l => l.text && !l.text.startsWith('http') && !/(?:絵?日記|にっき|日誌).*(?:書いて|まとめて)/.test(l.text));
-    const historyText = filteredLogs.map(l => `${l.role === 'user' ? cur.ownerCall : cur.name}: ${l.text}`).join('\n');
+    let historyText = filteredLogs.map(l => `${l.role === 'user' ? cur.ownerCall : cur.name}: ${l.text}`).join('\n');
+
+    // 昼間の対面観察メモを絵日記プロンプトに合流
+    const faceObs = StorageManager.getTodayFaceObservations(cur.id);
+    if (faceObs && faceObs.length > 0) {
+      const obsText = faceObs.map(o => `・【${o.time}の対面観察メモ】: ${o.text}`).join('\n');
+      historyText += `\n\n【本日のインカメラ対面・お顔・服装・表情の観察記録】\n${obsText}\n（※日記の本文またはひとこと欄で、この観察したお顔や服装の思い出に触れて温かく書き留めてください）`;
+    }
 
     const context = {
       fullDate, isAtHome: LocationProvider.isAtHome, weather: LocationProvider.weather,
@@ -809,7 +884,9 @@ const AppCore = {
     isShiritoriActive: false,
     recentSoliloquyHistory: [],
     bgLocationTimer: null,
-    chatResizeObserver: null
+    chatResizeObserver: null,
+    activeFaceRelation: 'family',
+    currentFaceRegPhoto: null
   },
 
   audio: new AudioSpeechEngine(),
@@ -935,6 +1012,7 @@ const AppCore = {
 
     this.memories = StorageManager.loadMemories(cur.defaultMemories, cur.id);
     this._renderMemories();
+    this._renderFaceDirectoryUI();
     this._restoreTimelineHistory();
     this._updateStorageMonitorUI();
     this._updateCharacterUI();
@@ -975,6 +1053,11 @@ const AppCore = {
     const chatInput = document.getElementById('chat-text-input');
     if (chatInput) {
       chatInput.placeholder = isShiro ? "文字で指示するホ…（Enterで送信）" : "文字でお話しするニャ…（Enterで送信）";
+    }
+
+    const faceRegTitle = document.getElementById('face-reg-title');
+    if (faceRegTitle) {
+      faceRegTitle.textContent = isShiro ? '👤 お顔を覚えるホ！' : '👤 お顔を覚えるニャ！';
     }
 
     document.querySelectorAll('#character-selector-segment-group .segment-btn').forEach(btn => {
@@ -1062,6 +1145,7 @@ const AppCore = {
     this._bindBookStudioUI();
     this._bindPhotoLightboxUI();
     this._bindPhotoUploadUI();
+    this._bindFaceRegisterUI();
     this._bindOrientationWatcher();
     this._bindChatResizeObserver();
     this._bindScrollToBottomUI();
@@ -1069,6 +1153,7 @@ const AppCore = {
     this._bindChatTextInputUI();
 
     this._renderMemories();
+    this._renderFaceDirectoryUI();
     this._restoreTimelineHistory();
     this._updateStorageMonitorUI();
     this._syncEyelidInputsToActiveChar();
@@ -1219,10 +1304,25 @@ const AppCore = {
     const handleWake = () => {
       if (document.visibilityState === 'visible') {
         if (wakeDebounceTimer) clearTimeout(wakeDebounceTimer);
-        wakeDebounceTimer = setTimeout(() => {
+        wakeDebounceTimer = setTimeout(async () => {
           this.updateTopHeaderClockWeatherUI();
           this.checkAndFinalizeYesterdayDiary();
           LocationProvider.fetchLocationOnDemand(false);
+
+          // アイディア⑤：久しぶりの復帰・覗き込みサプライズ対面
+          const now = Date.now();
+          const idleElapsed = now - this.state.lastActivityTime;
+          if (idleElapsed > 1800000 && this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isSpeaking) {
+            this.resetActivityTimer();
+            const snap = await CameraProvider.captureSnapshotSilent(320, 0.6);
+            if (snap) {
+              const cur = getCurChar();
+              const peekPrompt = cur.id === 'shiro'
+                ? "（インカメラで助手の顔が見えた瞬間の第一声として）助手よ、戻ったホな！待っていたホ！🦉"
+                : "（インカメラでおやびんの顔が見えた瞬間の第一声として）あ！おやびんのお顔見えたニャ！おかえりニャン♡🐾";
+              this.executeThought(peekPrompt, snap, true, true);
+            }
+          }
         }, 300);
       }
     };
@@ -1282,7 +1382,7 @@ const AppCore = {
     });
   },
 
-  /* ★ Web標準 ResizeObserver による単一・構造的チャット枠自動追従（画面回転・キーボード・伸縮対応） */
+  /* ★ Web標準 ResizeObserver による単一・構造的チャット枠自動追従 */
   _bindChatResizeObserver() {
     const box = document.getElementById('chat-timeline');
     if (!box || !('ResizeObserver' in window)) return;
@@ -1336,6 +1436,213 @@ const AppCore = {
     this.state.isLandscape = (window.innerWidth > window.innerHeight);
   },
 
+  /* ★ お顔登録モーダル（家族・お友達・同僚）UIバインド */
+  _bindFaceRegisterUI() {
+    const modal = document.getElementById('face-register-modal');
+    const openBtn = document.getElementById('btn-open-add-face-modal');
+    const closeBtn = document.getElementById('btn-close-face-reg');
+    const cancelBtn = document.getElementById('btn-cancel-face-reg');
+    const snapBtn = document.getElementById('btn-snap-face-now');
+    const retakeBtn = document.getElementById('btn-retake-face-now');
+    const albumBtn = document.getElementById('btn-choose-face-album');
+    const albumInput = document.getElementById('face-album-input');
+    const saveBtn = document.getElementById('btn-save-face-reg');
+    const videoEl = document.getElementById('face-reg-video');
+    const previewImg = document.getElementById('face-reg-snap-preview');
+    const hintEl = document.getElementById('face-finder-hint');
+
+    const openModal = async () => {
+      this.resetActivityTimer();
+      this.audio.stopListening();
+      this.state.currentFaceRegPhoto = null;
+      document.getElementById('face-reg-name').value = '';
+      document.getElementById('face-reg-note').value = '';
+      this.state.activeFaceRelation = 'family';
+
+      document.querySelectorAll('#face-relation-segment-group .segment-btn').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.relation === 'family');
+      });
+
+      if (previewImg) previewImg.style.display = 'none';
+      if (videoEl) videoEl.style.display = 'block';
+      if (snapBtn) snapBtn.style.display = 'inline-block';
+      if (retakeBtn) retakeBtn.style.display = 'none';
+      if (hintEl) hintEl.textContent = "丸の中にお顔を合わせてニャ♪";
+
+      modal?.classList.add('is-open');
+
+      try {
+        await CameraProvider.startStream(videoEl);
+      } catch(err) {
+        Toast.show("カメラの起動が許可されていません", "error");
+      }
+    };
+
+    const closeModal = () => {
+      CameraProvider.stopStream(videoEl);
+      modal?.classList.remove('is-open');
+      if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) {
+        this.transitionTo('HEARING');
+        this.audio.startListening();
+      }
+    };
+
+    openBtn?.addEventListener('click', openModal);
+    closeBtn?.addEventListener('click', closeModal);
+    cancelBtn?.addEventListener('click', closeModal);
+
+    // 区分（家族/友達/同僚）セグメント切り替え
+    document.querySelectorAll('#face-relation-segment-group .segment-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#face-relation-segment-group .segment-btn').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        this.state.activeFaceRelation = btn.dataset.relation;
+        this.audio.playEffect('aizuchi');
+      });
+    });
+
+    // 無音撮影ボタン
+    snapBtn?.addEventListener('click', () => {
+      if (!videoEl) return;
+      const snapData = CameraProvider.captureFrameFromVideo(videoEl, 320, 0.65);
+      if (snapData) {
+        this.state.currentFaceRegPhoto = snapData;
+        if (previewImg) {
+          previewImg.src = snapData;
+          previewImg.style.display = 'block';
+        }
+        if (videoEl) videoEl.style.display = 'none';
+        CameraProvider.stopStream(videoEl);
+
+        snapBtn.style.display = 'none';
+        if (retakeBtn) retakeBtn.style.display = 'inline-block';
+        if (hintEl) hintEl.textContent = "バッチリ撮れたニャ！✨";
+        this.audio.playEffect('purr');
+      }
+    });
+
+    // 撮り直しボタン
+    retakeBtn?.addEventListener('click', async () => {
+      this.state.currentFaceRegPhoto = null;
+      if (previewImg) previewImg.style.display = 'none';
+      if (videoEl) videoEl.style.display = 'block';
+      snapBtn.style.display = 'inline-block';
+      retakeBtn.style.display = 'none';
+      if (hintEl) hintEl.textContent = "丸の中にお顔を合わせてニャ♪";
+
+      try {
+        await CameraProvider.startStream(videoEl);
+      } catch(e) {}
+    });
+
+    // アルバム写真から選ぶ
+    albumBtn?.addEventListener('click', () => albumInput?.click());
+    albumInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const base64 = evt.target.result;
+        this.state.currentFaceRegPhoto = base64;
+        if (previewImg) {
+          previewImg.src = base64;
+          previewImg.style.display = 'block';
+        }
+        if (videoEl) videoEl.style.display = 'none';
+        CameraProvider.stopStream(videoEl);
+
+        if (snapBtn) snapBtn.style.display = 'none';
+        if (retakeBtn) retakeBtn.style.display = 'inline-block';
+        if (hintEl) hintEl.textContent = "写真を選択したニャ！✨";
+        this.audio.playEffect('purr');
+      };
+      reader.readAsDataURL(file);
+      albumInput.value = '';
+    });
+
+    // 保存ボタン
+    saveBtn?.addEventListener('click', async () => {
+      const name = document.getElementById('face-reg-name')?.value.trim();
+      const note = document.getElementById('face-reg-note')?.value.trim();
+      const relation = this.state.activeFaceRelation || 'family';
+
+      if (!name) {
+        Toast.show("お名前を入力してください", "error");
+        return;
+      }
+      if (!this.state.currentFaceRegPhoto) {
+        Toast.show("お顔を撮影するか写真を選んでください", "error");
+        return;
+      }
+
+      const cur = getCurChar();
+      await StorageManager.addFaceEntry(name, relation, note, this.state.currentFaceRegPhoto, cur.id);
+      this._renderFaceDirectoryUI();
+      this._updateStorageMonitorUI();
+      closeModal();
+
+      const relationName = { family: '家族', friend: 'お友達', colleague: '同僚' }[relation];
+      const saveAck = cur.id === 'shiro'
+        ? `【${relationName}】の${name}殿の顔特徴を記憶回路に登録したホ！🦉✨`
+        : `【${relationName}】の${name}のお顔をしっかり覚えたニャン！🐾✨`;
+      Toast.show(saveAck, "success", 3500);
+      this.triggerActionVoice(cur.id === 'shiro' ? "バッチリホ！🦉" : "バッチリ覚えたニャ！🐾", `👤 ${name}を覚えたニャ！`);
+    });
+  },
+
+  /* ★ お顔名簿カード一覧のレンダリング */
+  _renderFaceDirectoryUI() {
+    const container = document.getElementById('face-card-grid-container');
+    if (!container) return;
+    const cur = getCurChar();
+    const list = StorageManager.loadFaceDirectory(cur.id);
+
+    if (list.length === 0) {
+      container.innerHTML = `
+        <div style="grid-column: 1 / -1; padding: 14px; text-align: center; color: #94a3b8; font-size: 11.5px; font-weight: 700;">
+          まだ登録されたお顔がありません🐾<br>
+          上の「➕ 新しいお顔を覚える」から、ご家族・お友達・同僚のお顔を登録してニャ！
+        </div>
+      `;
+      return;
+    }
+
+    const relationMap = {
+      family: { label: '🏠 家族', cls: 'badge-family' },
+      friend: { label: '🌸 お友達', cls: 'badge-friend' },
+      colleague: { label: '🏢 同僚', cls: 'badge-colleague' }
+    };
+
+    container.innerHTML = list.map(item => {
+      const relInfo = relationMap[item.relation] || relationMap.family;
+      const photoSrc = item.photo || 'idle.png';
+      return `
+        <div class="face-entry-card" data-id="${item.id}">
+          <button type="button" class="btn-del-face" data-del-id="${item.id}" title="削除">✕</button>
+          <img src="${photoSrc}" class="face-entry-thumb" alt="${item.name}">
+          <div class="face-entry-name">${item.name}</div>
+          <span class="face-entry-badge ${relInfo.cls}">${relInfo.label}</span>
+          ${item.note ? `<div class="face-entry-note" title="${item.note}">${item.note}</div>` : ''}
+        </div>
+      `;
+    }).join('');
+
+    container.querySelectorAll('.btn-del-face').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const delId = btn.dataset.delId;
+        const target = list.find(f => f.id === delId);
+        if (target && window.confirm(`「${target.name}」のお顔登録を削除しますか？`)) {
+          StorageManager.removeFaceEntry(delId, cur.id);
+          this._renderFaceDirectoryUI();
+          this._updateStorageMonitorUI();
+          Toast.show("お顔登録を削除しました", "info");
+        }
+      });
+    });
+  },
+
   /* ★ 完全動的自発おしゃべり ＆ 案A無言あくび完全分離エンジン */
   _startIdleSoliloquyWatcher() {
     if (this.state.idleSoliloquyTimer) clearInterval(this.state.idleSoliloquyTimer);
@@ -1345,7 +1652,6 @@ const AppCore = {
       const now = Date.now();
       const idleTime = now - this.state.lastActivityTime;
 
-      // 【案A 生体モーション】おしゃべりオフ時、または12分以上静かな時にたまに無言であくび・伸び
       if (idleTime > 720000 && this.state.isRunning && !this.audio.isSpeaking && !this.audio.isSpeechProducing && !this.state.isThinking && this.avatar) {
         if (Math.random() < 0.35) {
           this.avatar.triggerYawn();
@@ -1439,7 +1745,6 @@ const AppCore = {
         b.style.borderStyle = 'dashed';
       }
 
-      // ★ 中央音声ライフサイクルに紐付け、再生開始で感情ポーズ・終了で確実にidle復帰
       this.audio.speak(
         chosenSpeech,
         null,
@@ -1459,7 +1764,6 @@ const AppCore = {
     }, 10000);
   },
 
-  /* ★ 動的変数埋め込み型セリフ辞書（案A: おしゃべり感情はhappy/thinking/idleのみ＆自然な息継ぎ読点を完備） */
   _getDynamicSoliloquyTemplates(isShiro, v) {
     const list = [];
     const h = v.timeInfo.hours;
@@ -1618,7 +1922,6 @@ const AppCore = {
     this._scrollToLatest(false);
   },
 
-  /* ★ 中央集権音声コールバック（口パク停止・アイドル復帰・安全状態遷移の徹底保証） */
   _setupAudioCallbacks() {
     this.audio.onSpeechStart = () => {
       this.transitionTo('SPEAKING');
@@ -1850,7 +2153,7 @@ const AppCore = {
       this.audio.playImmediateFiller('search');
       const thoughtPrompt = cur.photoAiThoughtPrompt || (cur.id === 'shiro' ? "この写真を観察して分析・考察を聞かせてくれホ！" : "この写真を見て感想を聞かせてニャン🐾");
 
-      this.executeThought(thoughtPrompt, originalBase64, true);
+      this.executeThought(thoughtPrompt, originalBase64, true, false, false);
       photoInput.value = '';
     };
   },
@@ -2020,15 +2323,45 @@ const AppCore = {
       return;
     }
 
+    /* ★ ① インカメラ対面認識キーワード検知（だーれだ？・お顔見て・服装どう？・表情チェック等） */
+    const isFacePrompt = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて|(?:私|僕|俺|自分|うち)の?お?顔.*(?:見て|みて|わかる|誰|だれ)|お?顔.*(?:見て|みて|わかる|誰|だれ)|今日.*(?:服|服装|格好|ネクタイ|ファッション).*(?:どう|似合|チェック)|(?:この|その|私.*)服.*(?:どう|似合)|(?:疲れて|元気|眠そう|変な顔|変顔|笑顔|にっこり).*(?:見える|見て|わかる|どう)|インカメラ.*(?:見て|覗いて)|カメラ.*(?:見て|覗いて))/i.test(text);
+    
+    /* ★ ② 【新設】これなんだ？もの当てクイズキーワード検知 */
+    const isThingQuizPrompt = /(?:これ.*(?:何だ|なに|なーんだ|なんだ|何でしょう|なんでしょう|当てて|わかる|見える)|何.*(?:当てて|持ってる)|カメラ.*(?:写ってる.*何|これ.*何))/i.test(text);
+
+    if (isFacePrompt || isThingQuizPrompt) {
+      const modeHint = isThingQuizPrompt
+        ? (isShiro ? "インカメラで物体を観察中ホ…🔍" : "インカメラで物をじーっと見てるニャ…🔍")
+        : (isShiro ? "インカメラで対面観察中ホ…👁️" : "インカメラを覗いてるニャ…👁️");
+      Toast.show(modeHint, "info", 1800);
+      this.transitionTo('THINKING');
+      if (this.avatar) this.avatar.setEmotion('thinking');
+
+      const snapshotBase64 = await CameraProvider.captureSnapshotSilent(420, 0.65);
+      if (snapshotBase64) {
+        this.executeThought(text, snapshotBase64, false, isFacePrompt, isThingQuizPrompt);
+        return;
+      } else {
+        const errFaceMsg = isShiro
+          ? "インカメラの映像を取得できなかったホ…ブラウザのカメラ許可を確認してくれホ！🦉"
+          : "インカメラがうまく開けなかったニャ…！カメラの設定を確認してみてニャン🐾";
+        this.audio.speak(errFaceMsg, null, () => this.renderBubble('model', errFaceMsg), () => {
+          this.state.isProcessingInput = false;
+          this.transitionTo('HEARING');
+        }, null, errFaceMsg);
+        return;
+      }
+    }
+
     if (/(?:何ができる|なにができる|何ができるの|なにができるの|何して遊ぶ|なにができるか教えて)/.test(text)) {
       const isAssistant = this.state.isAssistantMode;
       const guideText = isShiro
         ? (isAssistant
             ? "おてつだいモードでは、【現在地からのマップ案内】、【最新ニュース一覧】、【映画やネットの調べもの解説】を承るホ！何を調べるホ？🦉"
-            : "なかよしモードでは、『しりとり』『知恵比べクイズ・なぞなぞ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉")
+            : "なかよしモードでは、『だーれだ？（お顔当て）』『これなんだ？（もの当てクイズ）』『しりとり』『知恵比べクイズ・なぞなぞ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉")
         : (isAssistant
             ? "おてつだいモードでは、【近くのお店や場所のマップ探し】、【最新ニュース一覧】、【映画やネットの調べもの解説】ができるニャン👓 何を調べるニャ？🐾"
-            : "なかよしモードでは、『しりとり』『なぞなぞ』『お散歩ミッション』『今日の運勢』で一緒に遊べるニャン🐾 なにして遊ぶニャ？");
+            : "なかよしモードでは、『だーれだ？（お顔当て）』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ』『お散歩ミッション』『今日の運勢』で一緒に遊べるニャン🐾 なにして遊ぶニャ？");
 
       this.audio.speak(guideText, null, () => this.renderBubble('model', guideText), () => {
         this.state.isProcessingInput = false;
@@ -2180,21 +2513,26 @@ const AppCore = {
     this.executeThought(text);
   },
 
-  async executeThought(promptText, photoBase64 = null, isPhotoAlreadyLogged = false) {
+  async executeThought(promptText, photoBase64 = null, isPhotoAlreadyLogged = false, isFaceRecognition = false, isThingQuiz = false) {
     this.transitionTo('THINKING');
     if (this.avatar && this.state.isRunning) this.avatar.setEmotion('thinking');
     const cur = getCurChar();
     const isShiro = (cur.id === 'shiro');
 
-    const bubbleText = photoBase64
-      ? (cur.photoThinkingBubble || (isShiro ? "ホウ博士が観察・分析中ホ…📷✨" : "クロがお写真を見てるニャ…📷✨"))
-      : (isShiro ? `${cur.title || cur.name}が計算中ホ…💭` : `${cur.name}が考えてるニャ…💭`);
+    let bubbleText = isShiro ? `${cur.title || cur.name}が計算中ホ…💭` : `${cur.name}が考えてるニャ…💭`;
+    if (isThingQuiz) {
+      bubbleText = isShiro ? "ホウ博士が物を観察中ホ…🔍" : "クロが何だか当ててるニャ…🔍";
+    } else if (isFaceRecognition) {
+      bubbleText = isShiro ? "ホウ博士がお顔を観察中ホ…👁️✨" : "クロがお顔を見てるニャ…👁️✨";
+    } else if (photoBase64) {
+      bubbleText = cur.photoThinkingBubble || (isShiro ? "ホウ博士が観察・分析中ホ…📷✨" : "クロがお写真を見てるニャ…📷✨");
+    }
 
     const bubble = this.renderBubble('model', bubbleText);
     
     try {
       const rawLogs = StorageManager.loadRecentTimelineLogs();
-      const res = await this.ai.generateReply(promptText, rawLogs, getCurChar(), this.memories, photoBase64);
+      const res = await this.ai.generateReply(promptText, rawLogs, getCurChar(), this.memories, photoBase64, isFaceRecognition, isThingQuiz);
 
       if (res.aborted) {
         if (bubble) bubble.closest('.chat-row')?.remove();
@@ -2217,7 +2555,9 @@ const AppCore = {
         let finalDisplay = res.displayText;
         let finalSpeech = res.speechText;
 
-        if (!isPhotoAlreadyLogged) {
+        if (!isPhotoAlreadyLogged && !isFaceRecognition && !isThingQuiz) {
+          StorageManager.appendChatLog('user', promptText);
+        } else if (isFaceRecognition || isThingQuiz) {
           StorageManager.appendChatLog('user', promptText);
         }
         StorageManager.appendChatLog('model', finalDisplay);
@@ -2707,7 +3047,7 @@ const AppCore = {
       if (!container) return;
       container.querySelectorAll('.segment-btn').forEach(btn => {
         btn.onclick = () => {
-          container.querySelectorAll('.segment-btn').forEach(b => b.classList.remove('is-active', 'pink', 'blue'));
+          container.querySelectorAll('.segment-btn').forEach(b => b.classList.remove('is-active', 'pink', 'blue', 'orange'));
           btn.classList.add('is-active', activeClass);
           const val = btn.dataset.feedbackVal || btn.dataset.timerSoundVal || btn.dataset.accStyleVal || btn.dataset.countVal || btn.dataset.talkLen || btn.dataset.chatterVal;
           localStorage.setItem(storageKey, val);
@@ -2977,6 +3317,7 @@ const AppCore = {
           if (success !== false) {
             this.memories = StorageManager.loadMemories(getCurChar().defaultMemories);
             this._renderMemories();
+            this._renderFaceDirectoryUI();
             this._restoreTimelineHistory();
             this._updateStorageMonitorUI();
             this._updateCharacterUI();
@@ -3346,6 +3687,7 @@ const AppCore = {
       syncSegment('spot-count-segment-group', 'kuro_spot_count', '2', 'blue');
 
       this._renderMemories();
+      this._renderFaceDirectoryUI();
       this._updateStorageMonitorUI();
       this._syncEyelidInputsToActiveChar();
       document.getElementById('modal-overlay').style.display = 'flex';
