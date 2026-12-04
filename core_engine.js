@@ -1,9 +1,9 @@
-// [稼働Ver 作業版 Rev.38] 写真プール1元管理・スマホ内IndexedDB会話ログ14日自動退避・絵日記Base64二重保持完全根絶・ストレージ純化
+// [稼働Ver 作業版 Rev.39] STEP 2 スマホ内IndexedDB過去ログ透過取得・バックアップ全期間会話合流・写真プール1元管理
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
    - 【写真ライフサイクル1元管理】写真は日別プール（daily_photos）のみに保管。絵日記（diaries）へのBase64二重保持を完全根絶しデータサイズを極小化
-   - 【スマホ内IndexedDB自動退避（LocalArchiveDB）】LocalStorageには直近14日のみ保持し、15日超過の過去ログはスマホ内IndexedDB（AIPet_LocalArchive_DB）へ自動退避
+   - 【スマホ内IndexedDB自動退避 ＆ 透過取得（LocalArchiveDB）】LocalStorageには直近14日のみ保持し、15日超過の過去ログはスマホ内IndexedDB（AIPet_LocalArchive_DB）へ自動退避。日記帳やバックアップ時は透過的に全期間を非同期取得
    - 【インカメラ無音認識（CameraProvider）】WebRTCによる完全無音ビデオストリームキャプチャ
    - 【かぞく・お友達・同僚のお顔名簿】家族（family）、お友達（friend）、同僚（colleague）の3大区分による顔写真・名前・間柄の超軽量管理
    - 【自然息継ぎ（ブレス）】AIの自然な句読点（、。！？）をそのままVOICEVOXに投入して滑らかで愛らしい抑揚と息継ぎを両立
@@ -257,6 +257,7 @@ window.Logger = Logger;
    MODULE 0.3: スマホ内IndexedDB自動退避エンジン（LocalArchiveDB）
    - LocalStorage（上限5MB）には直近14日のみ保持
    - 15日以上経過した過去ログはスマホ内の巨大IndexedDBへバックグラウンド自動退避
+   - 過去の日記閲覧時やバックアップエクスポート時は透過的に全期間を非同期取得
    ========================================================================== */
 const LocalArchiveDB = {
   DB_NAME: 'AIPet_LocalArchive_DB',
@@ -326,6 +327,33 @@ const LocalArchiveDB = {
         req.onerror = () => resolve(null);
       } catch(e) {
         resolve(null);
+      }
+    });
+  },
+
+  async getAllArchivedDailyLogs(charId = 'kuro') {
+    const db = await this.open();
+    if (!db) return {};
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_NAME, 'readonly');
+        const store = tx.objectStore(this.STORE_NAME);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const results = req.result || [];
+          const map = {};
+          results.forEach(r => {
+            if (r && r.charId === charId && r.rawDateKey && Array.isArray(r.logs)) {
+              const fullKey = (charId === 'kuro') ? `kuro_daily_logs_${r.rawDateKey}` : `kuro_daily_logs_${charId}_${r.rawDateKey}`;
+              map[fullKey] = r.logs;
+            }
+          });
+          resolve(map);
+        };
+        req.onerror = () => resolve({});
+      } catch(e) {
+        resolve({});
       }
     });
   },
@@ -1833,7 +1861,6 @@ const StorageManager = {
     try {
       this.getLastSharedPhoto();
 
-      // 写真プールとlast_shared_photo、およびお顔写真のみを集計
       for (const k of allKeys) {
         const val = localStorage.getItem(k) || "";
         const bytes = (val.length + k.length) * 2;
@@ -2025,6 +2052,20 @@ const StorageManager = {
       const logs = JSON.parse(localStorage.getItem(dailyKey));
       if (Array.isArray(logs) && logs.length > 0) return logs;
     } catch(e) {}
+    return [];
+  },
+
+  /* ★ STEP 2: スマホ日記帳内表示用 非同期透過ログ取得（LocalStorage＋IndexedDB透過フォールバック） */
+  async getDailyLogsAsync(lifeDateKey, charId = null) {
+    const curId = charId || getCurChar().id;
+    const localLogs = this.getDailyLogs(lifeDateKey, curId);
+    if (localLogs && localLogs.length > 0) return localLogs;
+
+    // 14日超過でLocalStorageにない場合はIndexedDBから非同期取得
+    const archived = await LocalArchiveDB.getArchivedDailyLogs(lifeDateKey, curId);
+    if (archived && Array.isArray(archived) && archived.length > 0) {
+      return archived;
+    }
     return [];
   },
 
@@ -2313,7 +2354,8 @@ const StorageManager = {
     Logger.log(`[Backup] 📷 ${cur.name}専用 高画質写真アルバム原本の書き出し完了`, "success");
   },
 
-  downloadDataPackage() {
+  /* ★ STEP 2: 完全バックアップ書き出し（LocalStorage直近分 ＋ IndexedDB退避過去ログを完全合流） */
+  async downloadDataPackage() {
     const cur = getCurChar();
     const curId = cur.id;
     const now = new Date();
@@ -2324,6 +2366,7 @@ const StorageManager = {
     const charDailyLogs = {};
     const allKeys = Object.keys(localStorage);
 
+    // 1. LocalStorage分を取得
     for (const k of allKeys) {
       if (curId === 'kuro') {
         if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_')) {
@@ -2342,7 +2385,17 @@ const StorageManager = {
       }
     }
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.1";
+    // 2. スマホIndexedDBに退避された過去ログも合流（PCビューワーで過去の会話が100%見られる）
+    try {
+      const archivedLogs = await LocalArchiveDB.getAllArchivedDailyLogs(curId);
+      for (const ak in archivedLogs) {
+        if (!charDailyLogs[ak]) {
+          charDailyLogs[ak] = archivedLogs[ak];
+        }
+      }
+    } catch(e) {}
+
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.2";
 
     const pkg = {
       format: "kuro_pure_data_package_v4",
@@ -2386,7 +2439,7 @@ const StorageManager = {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了`, "success");
+    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（IndexedDB過去ログ統合）`, "success");
   },
 
   async importAndReplaceDataPackage(data) {
