@@ -1,4 +1,4 @@
-// [バージョン一元管理 代表ファイル] 作業版 Rev.17
+// [バージョン一元管理 代表ファイル] 作業版 Rev.18
 /* ==========================================================================
    AIペット システムバージョン管理 (version.js)
    - システム全体のバージョン番号を一元管理する代表ファイル
@@ -7,9 +7,14 @@
    ========================================================================== */
 
 const VersionManager = {
-  current: "v1.6.1",
+  current: "v1.6.2",
   releaseDate: "2026-12-04",
   history: [
+    {
+      version: "v1.6.2",
+      date: "2026-12-04",
+      description: "STEP 2 UI＆PC連携完成。スマホ日記帳への「絵日記／会話ログ」ワンタップ切替タブ新設、14日超過IndexedDB過去ログ透過読み出し、PCビューワー過去全期間会話・写真完全連動。"
+    },
     {
       version: "v1.6.1",
       date: "2026-12-04",
@@ -54,11 +59,6 @@ const VersionManager = {
       ver: "v1.3.8",
       date: "2026-11-20",
       desc: "PCローカルTTS待機時間8.5秒拡大、Tailscale直結安定化、音声認識自声エコー完全根絶。"
-    },
-    {
-      ver: "v1.3.5",
-      date: "2026-11-14",
-      desc: "新4大カラーテーマ（ノーマル・ダーク・フォレスト・キャンディ）実装、UIスタイリング刷新。"
     }
   ],
 
@@ -81,7 +81,7 @@ const VersionManager = {
       historyContainer.innerHTML = this.history.map(item => `
         <div class="version-history-row">
           <div class="version-history-meta">
-            <span class="version-tag-pill ${item.version === 'v1.6.1' ? 'major' : 'feature'}">${item.version || item.ver}</span>
+            <span class="version-tag-pill ${item.version === 'v1.6.2' ? 'major' : 'feature'}">${item.version || item.ver}</span>
             <span class="version-date-text">${item.date}</span>
           </div>
           <div class="version-changes-text">${item.description || item.desc}</div>
