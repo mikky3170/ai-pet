@@ -1,11 +1,11 @@
 
-// [稼働Ver 作業版 Rev.44] 写真プール1元管理・絵日記写真動的解決・不要ボタンイベント撤去・データ構造純化
+// [稼働Ver 作業版 Rev.45] STEP 2 スマホ日記帳内タブ切替（絵日記／会話ログ）・IndexedDB過去ログ透過閲覧対応
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【責務分離】core_engine.js の基盤機能（音声・CameraProvider・GPS・ストレージ・LocalArchiveDB・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
    - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：インカメラ対面認識・家族/友達/同僚お顔照合プロンプト・もの当てクイズプロンプト・VOICEVOX自然息継ぎ句読点位置整合）
-   - MODULE 6: 中央司令塔（AppCore：お顔登録モーダルイベント、完全無音キャプチャ対話、ResizeObserverによる単一チャット枠追従、中央音声ライフサイクル同期）
+   - MODULE 6: 中央司令塔（AppCore：お顔登録モーダルイベント、完全無音キャプチャ対話、ResizeObserverによる単一チャット枠追従、中央音声ライフサイクル同期、日記帳内絵日記／会話ログ切替）
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -881,7 +881,8 @@ const AppCore = {
     bgLocationTimer: null,
     chatResizeObserver: null,
     activeFaceRelation: 'family',
-    currentFaceRegPhoto: null
+    currentFaceRegPhoto: null,
+    studioActiveTab: 'diary'
   },
 
   audio: new AudioSpeechEngine(),
@@ -1854,7 +1855,7 @@ const AppCore = {
       const yFullDate = yInfo.fullDate;
       const cur = getCurChar();
 
-      const yLogs = StorageManager.getDailyLogs(yKey, cur.id);
+      const yLogs = await StorageManager.getDailyLogsAsync(yKey, cur.id);
       if (!yLogs || yLogs.length < 2) return;
 
       const existingDiary = StorageManager.getDiary(yKey, cur.id);
@@ -2038,7 +2039,6 @@ const AppCore = {
     const comment = diaryData.partnerComment || diaryData.kuroComment || "";
     const cleanComment = comment ? TextFormatter.formatDisplayText(comment) : "";
 
-    // 写真プールからメイン写真を取得
     const pool = StorageManager.getDailyPhotoPool(diaryData.dateKey, cur.id);
     const photoSrc = (pool && pool.length > 0) ? pool[0].base64 : diaryData.photo;
 
@@ -2070,7 +2070,6 @@ const AppCore = {
     this._scrollToLatest(true);
   },
 
-  /* ★ 写真撮影・送信UI（原本は写真プールのみに保存・絵日記Base64二重化防止） */
   _bindPhotoUploadUI() {
     const photoInput = document.getElementById('camera-photo-input');
     const photoBtn = document.getElementById('photo-action-btn');
@@ -2109,7 +2108,7 @@ const AppCore = {
                 ow = maxOrig;
               } else {
                 ow = Math.round((ow * maxOrig) / oh);
-                oh = maxOrig;
+                ow = maxOrig;
               }
             }
             origCanvas.width = ow;
@@ -2147,7 +2146,6 @@ const AppCore = {
       this.renderBubble('user', showPrompt, [], slimBase64);
       StorageManager.appendChatLog('user', showPrompt, slimBase64);
 
-      // 写真プールへ原本保存
       await StorageManager.attachPhotoToTodayDiary(originalBase64, slimBase64);
       await StorageManager.setLastSharedPhoto(slimBase64);
 
@@ -2403,7 +2401,7 @@ const AppCore = {
       this.transitionTo('THINKING');
       if (this.avatar) this.avatar.setEmotion('thinking');
       const timeInfo = TimeProvider.getCurrentInfo();
-      const currentLogs = StorageManager.getDailyLogs(timeInfo.lifeLogKey, cur.id);
+      const currentLogs = await StorageManager.getDailyLogsAsync(timeInfo.lifeLogKey, cur.id);
       const res = await this.ai.generateDailyDiarySummary(currentLogs);
       if (res.success && res.diaryText) {
         await StorageManager.saveDiary(res.diaryText, timeInfo.lifeLogKey, timeInfo.lifeFullDate, res.selectedPhoto, currentLogs.length, res.kuroComment, cur.id);
@@ -2690,6 +2688,17 @@ const AppCore = {
       }
     });
 
+    // ★ STEP 2: 日記帳内タブ（絵日記／会話ログ）切替イベント
+    document.querySelectorAll('#studio-tab-bar .studio-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#studio-tab-bar .studio-tab-btn').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        this.state.studioActiveTab = btn.dataset.tab;
+        this.audio.playEffect('aizuchi');
+        this._switchStudioTab(this.state.studioActiveTab);
+      });
+    });
+
     document.getElementById('btn-studio-prev-page')?.addEventListener('click', () => {
       if (this.state.studioCurrentDateIdx < this.state.studioDateKeys.length - 1) {
         this.state.studioCurrentDateIdx++;
@@ -2744,6 +2753,20 @@ const AppCore = {
     });
   },
 
+  _switchStudioTab(tab) {
+    const diaryPage = document.getElementById('studio-diary-single-page');
+    const chatPage = document.getElementById('studio-chat-single-page');
+    if (!diaryPage || !chatPage) return;
+
+    if (tab === 'chat') {
+      diaryPage.style.display = 'none';
+      chatPage.style.display = 'flex';
+    } else {
+      diaryPage.style.display = 'flex';
+      chatPage.style.display = 'none';
+    }
+  },
+
   openBookStudio() {
     this.state.studioDateKeys = TimeProvider.getAllActiveDateKeys();
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -2761,12 +2784,19 @@ const AppCore = {
       this.state.studioCurrentDateIdx = 0;
     }
 
+    this.state.studioActiveTab = 'diary';
+    document.querySelectorAll('#studio-tab-bar .studio-tab-btn').forEach(b => {
+      b.classList.toggle('is-active', b.dataset.tab === 'diary');
+    });
+    this._switchStudioTab('diary');
+
     this._renderStudioDiaryPage();
     document.getElementById('book-studio-modal')?.classList.add('is-open');
   },
 
-  _renderStudioDiaryPage() {
+  async _renderStudioDiaryPage() {
     const pageContainer = document.getElementById('studio-diary-single-page');
+    const chatContainer = document.getElementById('studio-chat-single-page');
     const pageIndicator = document.getElementById('studio-page-indicator');
     const prevBtn = document.getElementById('btn-studio-prev-page');
     const nextBtn = document.getElementById('btn-studio-next-page');
@@ -2790,7 +2820,49 @@ const AppCore = {
     const diary = StorageManager.getDiary(curDateKey, cur.id);
     const isProper = StorageManager.isProperDiary(diary);
     const photoPool = StorageManager.getDailyPhotoPool(curDateKey, cur.id);
-    const dayLogs = StorageManager.getDailyLogs(curDateKey, cur.id);
+
+    // ★ STEP 2: スマホIndexedDB自動退避分も含めて非同期透過取得
+    const dayLogs = await StorageManager.getDailyLogsAsync(curDateKey, cur.id);
+
+    // 会話タブの件数バッジ更新
+    const chatTabBtn = document.getElementById('tab-btn-chat');
+    if (chatTabBtn) {
+      chatTabBtn.textContent = `💬 会話ログ（${dayLogs.length}件）`;
+    }
+
+    // 1. 会話ログペインの描画
+    if (chatContainer) {
+      if (dayLogs.length === 0) {
+        chatContainer.innerHTML = `
+          <div class="studio-chat-sheet">
+            <div class="studio-chat-header">
+              <span class="studio-chat-date-title">📅 ${fullDate} の会話記録</span>
+              <span class="studio-chat-count-badge">0 件</span>
+            </div>
+            <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#94a3b8; font-size:12.5px; font-weight:700; gap:8px;">
+              <span>💬 この日の会話ログはありません${isShiro ? 'ホ。' : 'ニャ。'}</span>
+            </div>
+          </div>
+        `;
+      } else {
+        chatContainer.innerHTML = `
+          <div class="studio-chat-sheet">
+            <div class="studio-chat-header">
+              <span class="studio-chat-date-title">📅 ${fullDate} の会話記録</span>
+              <span class="studio-chat-count-badge">${dayLogs.length} 件</span>
+            </div>
+            <div class="studio-chat-scroll-area">
+              ${dayLogs.map(item => `
+                <div class="studio-chat-row ${item.role === 'model' ? 'model' : 'user'}">
+                  <span class="studio-chat-time">${item.role === 'model' ? (cur.title || cur.name) : cur.ownerCall} (${item.time || ''})</span>
+                  <div class="studio-chat-bubble">${item.text || ''}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+    }
 
     const prevLogCount = diary?.logCountAtSave || 0;
     const hasNewLogs = (dayLogs && dayLogs.length > prevLogCount);
@@ -3061,7 +3133,7 @@ const AppCore = {
     };
 
     bindSegment('talk-length-segment-group', 'kuro_talk_length', 'pink');
-    bindSegment('chatter-frequency-segment-group', 'kuro_chatter_frequency', 'pink');
+    bindSegment('chatter-frequency-segment-group', 'kuro_chatter_frequency', 'normal', 'pink');
     bindSegment('feedback-segment-group', 'kuro_button_feedback', 'voice', 'pink');
     bindSegment('timer-sound-segment-group', 'kuro_timer_sound', 'blue');
     bindSegment('acc-style-segment-group', 'kuro_acc_style', 'both', 'pink');
