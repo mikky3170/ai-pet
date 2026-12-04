@@ -1,7 +1,8 @@
-// [稼働Ver 作業版 Rev.41] 「だーれだ？」「これなんだ？」もの当てクイズ・ファッション＆表情観察対面エンタメ・無音インカメラ完全UI統合
+
+// [稼働Ver 作業版 Rev.44] 写真プール1元管理・絵日記写真動的解決・不要ボタンイベント撤去・データ構造純化
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
-   - 【責務分離】core_engine.js の基盤機能（音声・CameraProvider・GPS・ストレージ・TextFormatter）を基にUIと思考を統括
+   - 【責務分離】core_engine.js の基盤機能（音声・CameraProvider・GPS・ストレージ・LocalArchiveDB・TextFormatter）を基にUIと思考を統括
    - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
    - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：インカメラ対面認識・家族/友達/同僚お顔照合プロンプト・もの当てクイズプロンプト・VOICEVOX自然息継ぎ句読点位置整合）
    - MODULE 6: 中央司令塔（AppCore：お顔登録モーダルイベント、完全無音キャプチャ対話、ResizeObserverによる単一チャット枠追従、中央音声ライフサイクル同期）
@@ -412,7 +413,6 @@ class AIThoughtEngine {
     return contents;
   }
 
-  /* ★ インカメラ対面・お顔照合用プロンプト文脈ビルダー */
   _buildFaceRecognitionContext(faces, userPrompt) {
     const isDareDa = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて)/.test(userPrompt);
     const isSmileOrHenkao = /(?:笑顔|にっこり|笑って|変顔|表情)/.test(userPrompt);
@@ -458,7 +458,6 @@ ${listText}
 4. 表情（笑顔、真面目な顔、眠そう、お疲れ）や、着ているお洋服・メガネ・髪型の特徴にも一言触れて、温かく元気づけてください。${specificGameInstruction}`;
   }
 
-  /* ★ もの当てクイズ専用プロンプト文脈ビルダー */
   _buildThingQuizContext() {
     return `\n【最優先ゲーム演出：「これなんだ？もの当てクイズ」】
 ・ユーザーはカメラに身の回りの物（ペン、スマホ、マグカップ、メガネ、お菓子、ぬいぐるみ、鍵、時計など）をかざして、「これなんだ？」とクイズを出しています！
@@ -548,7 +547,6 @@ ${listText}
       lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（普通モード）】\n・今回の返答セリフは、【2〜3文、合計50文字〜90文字程度】で自然に答えてください。\n・長すぎず短すぎず、日常の自然な心地よい会話テンポを厳守してください。`;
     }
 
-    /* ★ VOICEVOX自然息継ぎのための句読点整合ルールを徹底注入 */
     const formatSafetyInstruction = `\n\n【出力形式と表記・自然な息継ぎの絶対ルール】
 ・JSONオブジェクト形式 {"display": "...", "speech": "..."} のみを出力してください。
 ・"display"（画面表示用）: 必ず通常の漢字仮名交じりの自然な日本語文にしてください。1文すべてが「ひらがなだけ」になる表記は絶対に禁止です。
@@ -625,7 +623,6 @@ ${listText}
 
             const norm = TextFormatter.normalizeResponse(replyRaw);
 
-            // 対面観察メモの自動蓄積（日中の観察結果を保存）
             if (isFaceRecognition && norm.display) {
               StorageManager.saveDailyFaceObservation(norm.display, cur.id);
             }
@@ -673,7 +670,6 @@ ${listText}
     return { success: false, isTimeout: true, normalized: timeoutNorm, displayText: timeoutNorm.display, speechText: timeoutNorm.speech, game: null };
   }
 
-  /* ★ 超軽量・完全動的自発独り言（おしゃべり）生成エンジン */
   async generateSoliloquy(info) {
     if (!this.apiKey) return null;
 
@@ -799,7 +795,6 @@ ${listText}
     const filteredLogs = dailyAllLogs.filter(l => l.text && !l.text.startsWith('http') && !/(?:絵?日記|にっき|日誌).*(?:書いて|まとめて)/.test(l.text));
     let historyText = filteredLogs.map(l => `${l.role === 'user' ? cur.ownerCall : cur.name}: ${l.text}`).join('\n');
 
-    // 昼間の対面観察メモを絵日記プロンプトに合流
     const faceObs = StorageManager.getTodayFaceObservations(cur.id);
     if (faceObs && faceObs.length > 0) {
       const obsText = faceObs.map(o => `・【${o.time}の対面観察メモ】: ${o.text}`).join('\n');
@@ -1309,7 +1304,6 @@ const AppCore = {
           this.checkAndFinalizeYesterdayDiary();
           LocationProvider.fetchLocationOnDemand(false);
 
-          // アイディア⑤：久しぶりの復帰・覗き込みサプライズ対面
           const now = Date.now();
           const idleElapsed = now - this.state.lastActivityTime;
           if (idleElapsed > 1800000 && this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isSpeaking) {
@@ -1382,7 +1376,6 @@ const AppCore = {
     });
   },
 
-  /* ★ Web標準 ResizeObserver による単一・構造的チャット枠自動追従 */
   _bindChatResizeObserver() {
     const box = document.getElementById('chat-timeline');
     if (!box || !('ResizeObserver' in window)) return;
@@ -1436,7 +1429,6 @@ const AppCore = {
     this.state.isLandscape = (window.innerWidth > window.innerHeight);
   },
 
-  /* ★ お顔登録モーダル（家族・お友達・同僚）UIバインド */
   _bindFaceRegisterUI() {
     const modal = document.getElementById('face-register-modal');
     const openBtn = document.getElementById('btn-open-add-face-modal');
@@ -1491,7 +1483,6 @@ const AppCore = {
     closeBtn?.addEventListener('click', closeModal);
     cancelBtn?.addEventListener('click', closeModal);
 
-    // 区分（家族/友達/同僚）セグメント切り替え
     document.querySelectorAll('#face-relation-segment-group .segment-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#face-relation-segment-group .segment-btn').forEach(b => b.classList.remove('is-active'));
@@ -1501,7 +1492,6 @@ const AppCore = {
       });
     });
 
-    // 無音撮影ボタン
     snapBtn?.addEventListener('click', () => {
       if (!videoEl) return;
       const snapData = CameraProvider.captureFrameFromVideo(videoEl, 320, 0.65);
@@ -1521,7 +1511,6 @@ const AppCore = {
       }
     });
 
-    // 撮り直しボタン
     retakeBtn?.addEventListener('click', async () => {
       this.state.currentFaceRegPhoto = null;
       if (previewImg) previewImg.style.display = 'none';
@@ -1535,7 +1524,6 @@ const AppCore = {
       } catch(e) {}
     });
 
-    // アルバム写真から選ぶ
     albumBtn?.addEventListener('click', () => albumInput?.click());
     albumInput?.addEventListener('change', async (e) => {
       const file = e.target.files?.[0];
@@ -1561,7 +1549,6 @@ const AppCore = {
       albumInput.value = '';
     });
 
-    // 保存ボタン
     saveBtn?.addEventListener('click', async () => {
       const name = document.getElementById('face-reg-name')?.value.trim();
       const note = document.getElementById('face-reg-note')?.value.trim();
@@ -1591,7 +1578,6 @@ const AppCore = {
     });
   },
 
-  /* ★ お顔名簿カード一覧のレンダリング */
   _renderFaceDirectoryUI() {
     const container = document.getElementById('face-card-grid-container');
     if (!container) return;
@@ -1643,7 +1629,6 @@ const AppCore = {
     });
   },
 
-  /* ★ 完全動的自発おしゃべり ＆ 案A無言あくび完全分離エンジン */
   _startIdleSoliloquyWatcher() {
     if (this.state.idleSoliloquyTimer) clearInterval(this.state.idleSoliloquyTimer);
 
@@ -2053,6 +2038,10 @@ const AppCore = {
     const comment = diaryData.partnerComment || diaryData.kuroComment || "";
     const cleanComment = comment ? TextFormatter.formatDisplayText(comment) : "";
 
+    // 写真プールからメイン写真を取得
+    const pool = StorageManager.getDailyPhotoPool(diaryData.dateKey, cur.id);
+    const photoSrc = (pool && pool.length > 0) ? pool[0].base64 : diaryData.photo;
+
     card.innerHTML = `
       <div class="timeline-diary-header">
         <span>📖 ${diaryData.fullDate} の${cur.title || cur.name}記録</span>
@@ -2062,7 +2051,7 @@ const AppCore = {
         <span>🌤️ 天気: ${diaryData.weather || '快晴'}</span>
         <span>🌡️ 気温: ${diaryData.temperature !== null ? diaryData.temperature + '℃' : '10℃'}</span>
       </div>
-      ${diaryData.photo ? `<div class="timeline-diary-photo"><img src="${diaryData.photo}" alt="写真" id="card-diary-img-${diaryData.dateKey}"></div>` : ''}
+      ${photoSrc ? `<div class="timeline-diary-photo"><img src="${photoSrc}" alt="写真" id="card-diary-img-${diaryData.dateKey}"></div>` : ''}
       <div class="timeline-diary-body">${cleanBody}</div>
       ${cleanComment ? `
         <div class="timeline-diary-comment-box">
@@ -2071,9 +2060,9 @@ const AppCore = {
         </div>
       ` : ''}
     `;
-    if (diaryData.photo) {
+    if (photoSrc) {
       card.querySelector(`#card-diary-img-${diaryData.dateKey}`)?.addEventListener('click', () => {
-        this.openPhotoLightbox(diaryData.photo, `📖 ${diaryData.fullDate} の思い出写真`);
+        this.openPhotoLightbox(photoSrc, `📖 ${diaryData.fullDate} の思い出写真`);
       });
     }
     row.appendChild(card);
@@ -2081,6 +2070,7 @@ const AppCore = {
     this._scrollToLatest(true);
   },
 
+  /* ★ 写真撮影・送信UI（原本は写真プールのみに保存・絵日記Base64二重化防止） */
   _bindPhotoUploadUI() {
     const photoInput = document.getElementById('camera-photo-input');
     const photoBtn = document.getElementById('photo-action-btn');
@@ -2112,23 +2102,35 @@ const AppCore = {
           img.onload = () => {
             const origCanvas = document.createElement('canvas');
             let ow = img.width, oh = img.height;
-            const maxOrig = 800;
+            const maxOrig = 540;
             if (ow > maxOrig || oh > maxOrig) {
-              if (ow >= oh) { oh = Math.round((oh * maxOrig) / ow); ow = maxOrig; }
-              else { ow = Math.round((ow * maxOrig) / oh); ow = maxOrig; }
+              if (ow >= oh) {
+                oh = Math.round((oh * maxOrig) / ow);
+                ow = maxOrig;
+              } else {
+                ow = Math.round((ow * maxOrig) / oh);
+                oh = maxOrig;
+              }
             }
-            origCanvas.width = ow; origCanvas.height = oh;
+            origCanvas.width = ow;
+            origCanvas.height = oh;
             origCanvas.getContext('2d').drawImage(img, 0, 0, ow, oh);
-            const origData = origCanvas.toDataURL('image/jpeg', 0.82);
+            const origData = origCanvas.toDataURL('image/jpeg', 0.68);
 
             const slimCanvas = document.createElement('canvas');
             let sw = img.width, sh = img.height;
             const maxSlim = 320;
             if (sw > maxSlim || sh > maxSlim) {
-              if (sw >= sh) { sh = Math.round((sh * maxSlim) / sw); sw = maxSlim; }
-              else { sw = Math.round((sw * maxSlim) / sh); sw = maxSlim; }
+              if (sw >= sh) {
+                sh = Math.round((sh * maxSlim) / sw);
+                sw = maxSlim;
+              } else {
+                sw = Math.round((sw * maxSlim) / sh);
+                sh = maxSlim;
+              }
             }
-            slimCanvas.width = sw; slimCanvas.height = sh;
+            slimCanvas.width = sw;
+            slimCanvas.height = sh;
             slimCanvas.getContext('2d').drawImage(img, 0, 0, sw, sh);
             const slimData = slimCanvas.toDataURL('image/jpeg', 0.50);
 
@@ -2145,6 +2147,7 @@ const AppCore = {
       this.renderBubble('user', showPrompt, [], slimBase64);
       StorageManager.appendChatLog('user', showPrompt, slimBase64);
 
+      // 写真プールへ原本保存
       await StorageManager.attachPhotoToTodayDiary(originalBase64, slimBase64);
       await StorageManager.setLastSharedPhoto(slimBase64);
 
@@ -2323,10 +2326,7 @@ const AppCore = {
       return;
     }
 
-    /* ★ ① インカメラ対面認識キーワード検知（だーれだ？・お顔見て・服装どう？・表情チェック等） */
     const isFacePrompt = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて|(?:私|僕|俺|自分|うち)の?お?顔.*(?:見て|みて|わかる|誰|だれ)|お?顔.*(?:見て|みて|わかる|誰|だれ)|今日.*(?:服|服装|格好|ネクタイ|ファッション).*(?:どう|似合|チェック)|(?:この|その|私.*)服.*(?:どう|似合)|(?:疲れて|元気|眠そう|変な顔|変顔|笑顔|にっこり).*(?:見える|見て|わかる|どう)|インカメラ.*(?:見て|覗いて)|カメラ.*(?:見て|覗いて))/i.test(text);
-    
-    /* ★ ② 【新設】これなんだ？もの当てクイズキーワード検知 */
     const isThingQuizPrompt = /(?:これ.*(?:何だ|なに|なーんだ|なんだ|何でしょう|なんでしょう|当てて|わかる|見える)|何.*(?:当てて|持ってる)|カメラ.*(?:写ってる.*何|これ.*何))/i.test(text);
 
     if (isFacePrompt || isThingQuizPrompt) {
@@ -2864,15 +2864,16 @@ const AppCore = {
           ? `今日も助手と一緒に充実した研究活動を行えたホ！`
           : `今日もおやびんと一緒に過ごせて幸せな一日だったニャン🐾`;
         const comment = isShiro ? "助手を信頼しているホ！" : "おやびん大好きニャ！";
-        const photoToSave = (photoPool && photoPool.length > 0) ? photoPool[0].base64 : null;
-        await StorageManager.saveDiary(dummyText, curDateKey, fullDate, photoToSave, 0, comment, cur.id);
+        await StorageManager.saveDiary(dummyText, curDateKey, fullDate, null, 0, comment, cur.id);
         this._renderStudioDiaryPage();
         this._updateStorageMonitorUI();
       });
       return;
     }
 
-    const hasPhotos = (photoPool && photoPool.length > 0) || !!diary.photo;
+    const hasPhotos = (photoPool && photoPool.length > 0);
+    const mainPhoto = hasPhotos ? photoPool[0].base64 : null;
+
     const sketchIcon = isShiro
       ? (diary.weather === '快晴' ? '🦉☀️' : (diary.weather === '雨' ? '🦉🌧️' : '🦉🔭'))
       : (diary.weather === '快晴' ? '🐾☀️' : (diary.weather === '雨' ? '🐾☔' : '🐾🌸'));
@@ -2896,13 +2897,13 @@ const AppCore = {
         ${hasPhotos ? `
           <div class="diary-photo-duo-container">
             <div class="photo-duo-left" id="book-photo-box">
-              ${diary.photo ? `<img src="${diary.photo}" class="book-photo-img"><span class="book-photo-zoom-hint">🔍 原本拡大</span>` : '<span style="font-size:11px;color:#ea580c;">メイン写真選択中</span>'}
+              <img src="${mainPhoto}" class="book-photo-img"><span class="book-photo-zoom-hint">🔍 原本拡大</span>
             </div>
             <div class="photo-duo-right">
               <div class="duo-right-header"><span>📷 スナップ一覧（${photoPool.length}枚）</span></div>
               <div class="duo-right-grid-horizontal">
                 ${photoPool.map((p, idx) => `
-                  <div class="snap-grid-item ${diary.photo === p.base64 ? 'is-selected' : ''}" data-idx="${idx}">
+                  <div class="snap-grid-item ${idx === 0 ? 'is-selected' : ''}" data-idx="${idx}">
                     <img src="${p.base64}" class="snap-grid-img">
                     <button type="button" class="btn-snap-del" data-del="${idx}">✕</button>
                   </div>
@@ -2943,17 +2944,17 @@ const AppCore = {
 
     document.getElementById('studio-diary-text')?.addEventListener('input', async (e) => {
       diary.content = e.target.value;
-      await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
+      await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, null, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
     });
 
     document.getElementById('studio-diary-comment')?.addEventListener('input', async (e) => {
       diary.partnerComment = e.target.value;
       diary.kuroComment = e.target.value;
-      await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, diary.photo, diary.logCountAtSave, diary.partnerComment, cur.id);
+      await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, null, diary.logCountAtSave, diary.partnerComment, cur.id);
     });
 
     document.getElementById('book-photo-box')?.addEventListener('click', () => {
-      if (diary.photo) this.openPhotoLightbox(diary.photo, `📖 ${diary.fullDate} の思い出写真`);
+      if (mainPhoto) this.openPhotoLightbox(mainPhoto, `📖 ${diary.fullDate} の思い出写真`);
     });
 
     document.getElementById('btn-sketch-upload-trigger')?.addEventListener('click', () => {
@@ -2971,13 +2972,15 @@ const AppCore = {
     });
 
     pageContainer.querySelectorAll('.snap-grid-item').forEach(item => {
-      item.onclick = async (e) => {
+      item.onclick = (e) => {
         if (e.target.closest('.btn-snap-del')) return;
-        const selectedOriginal = photoPool[parseInt(item.dataset.idx, 10)].base64;
-        const slimVersion = await StorageManager.compressToSlimThumbnail(selectedOriginal, 360, 0.5);
-        diary.photo = slimVersion;
-        await StorageManager.saveDiary(diary.content, curDateKey, diary.fullDate, slimVersion, diary.logCountAtSave, diary.partnerComment || diary.kuroComment, cur.id);
-        this._renderStudioDiaryPage();
+        const selectedIdx = parseInt(item.dataset.idx, 10);
+        if (selectedIdx > 0 && selectedIdx < photoPool.length) {
+          const chosen = photoPool.splice(selectedIdx, 1)[0];
+          photoPool.unshift(chosen);
+          localStorage.setItem(StorageManager._getDailyPhotosKey(cur.id, curDateKey), JSON.stringify(photoPool));
+          this._renderStudioDiaryPage();
+        }
       };
     });
 
@@ -2988,6 +2991,7 @@ const AppCore = {
           const delIdx = parseInt(btn.dataset.del, 10);
           StorageManager.removePhotoFromDailyPool(curDateKey, delIdx, cur.id);
           this._renderStudioDiaryPage();
+          this._updateStorageMonitorUI();
         }
       };
     });
