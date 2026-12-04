@@ -1,10 +1,10 @@
-<!-- [作業版 Rev.6] PCギャラリー個別削除機能新設・見開き拡大時の高解像度原本優先フルスクリーン連動・PC内IndexedDB自動永続蓄積アルバム・完全バックアップ推敲両立 -->
+<!-- [作業版 Rev.8] 写真プール1元管理適合・写真除去クリーンバックアップ出力新設・PC内IndexedDB自動永続蓄積アルバム・完全バックアップ推敲両立 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.4.4</title>
+  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.6.1</title>
 
   <style>
     :root {
@@ -113,6 +113,14 @@
       box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
     }
     .btn-action-top.save-btn:hover { background: linear-gradient(135deg, #059669, #047857); }
+
+    .btn-action-top.clean-btn {
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      border-color: #818cf8;
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.3);
+    }
+    .btn-action-top.clean-btn:hover { background: linear-gradient(135deg, #4f46e5, #4338ca); }
 
     .btn-action-top.mem-btn {
       background: #f8fafc;
@@ -353,7 +361,6 @@
       box-shadow: inset 6px 0 15px rgba(0,0,0,0.03);
     }
 
-    /* ★ 写真ギャラリー鑑賞モード専用画面（PC大画面永久蓄積アルバム） */
     .photo-gallery-view-wrapper {
       display: none;
       width: 100%;
@@ -418,7 +425,6 @@
       display: block;
     }
 
-    /* ★ ギャラリー専用の個別削除ボタン */
     .btn-gallery-del {
       position: absolute;
       top: 6px;
@@ -810,7 +816,6 @@
     .chat-row.user .chat-bubble { background: #0284c7; color: #ffffff; border-bottom-right-radius: 4px; }
     .chat-row.model .chat-bubble { background: #fdf2f8; color: #1e293b; border: 1.5px solid #fbcfe8; border-bottom-left-radius: 4px; }
 
-    /* モーダル関連 */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -937,15 +942,19 @@
     .zoom-img {
       max-width: 88vw;
       max-height: 82vh;
-      object-fit: contain;
+      width: auto !important;
+      height: auto !important;
+      object-fit: contain !important;
       border-radius: 16px;
       border: 2px solid rgba(255, 255, 255, 0.2);
+      display: block;
     }
     .zoom-caption {
       margin-top: 10px;
       color: #f1f5f9;
       font-size: 13px;
       font-weight: 800;
+      text-align: center;
     }
 
     @media print {
@@ -963,26 +972,25 @@
     <div class="header-logo">
       <span id="header-logo-icon">🐾</span>
       <span id="header-logo-title">AIペットの思い出ビューワー ＆ エディター</span>
-      <span class="badge" id="header-pkg-version">v1.4.4 対応</span>
+      <span class="badge" id="header-pkg-version">v1.6.1 対応</span>
     </div>
 
     <div class="header-actions">
-      <!-- 2つの明確な入口ボタン（複数選択対応） -->
       <button type="button" class="btn-action-top photo-mode-btn" id="btn-trigger-photo-archive">📸 高画質写真を取り込む（複数可）</button>
       <input type="file" id="file-input-photo-archive" accept=".json" multiple style="display:none;">
 
       <button type="button" class="btn-action-top backup-mode-btn" id="btn-trigger-pure-backup">📦 完全バックアップを開く</button>
       <input type="file" id="file-input-pure-backup" accept=".json" style="display:none;">
 
-      <!-- アクションボタン（モードに応じて動的制御） -->
       <button type="button" class="btn-action-top save-btn" id="btn-save-package" style="display:none;">💾 スマホに戻す保存</button>
+      <!-- ★ 新設：写真を除去した軽量クリーンバックアップ出力ボタン -->
+      <button type="button" class="btn-action-top clean-btn" id="btn-export-clean-backup" style="display:none;" title="文章・記憶・設定は100%残し、写真だけを取り除いてスマホの空き容量を一気に回復させる復元JSONを書き出します">📦 写真を除去した軽量バックアップを出力</button>
       <button type="button" class="btn-action-top save-btn" id="btn-export-all-photos" style="display:none; background:linear-gradient(135deg, #f97316, #ea580c); border-color:#fb923c;">📦 全写真を一括書き出し</button>
       <button type="button" class="btn-action-top mem-btn" id="btn-open-mem-settings" style="display:none;">📌 記憶帳・設定</button>
       <button type="button" class="btn-action-top guide-btn" id="btn-open-guide">❓ ガイド</button>
     </div>
   </header>
 
-  <!-- 初期案内ポータル画面 -->
   <div id="welcome-portal-container">
     <div class="portal-hero-title">どちらのデータを開きますかニャ？🐾</div>
     <div class="portal-hero-desc">
@@ -995,7 +1003,7 @@
         <div class="portal-card-title">高画質写真アルバム原本を取り込む</div>
         <div class="portal-card-desc">
           スマホの設定で「🧹 安全お掃除」を実行した時の原本ファイルを取り込みます。<br><br>
-          <b>【新機能】</b>複数の原本ファイルをまとめて放り込むだけで、PC内に日付順で自動蓄積されます！毎回保存し直す必要はありません。<br>
+          <b>【IndexedDB自動保存】</b>複数の原本ファイルをまとめて放り込むだけで、PC内に日付順で自動蓄積されます！毎回保存し直す必要はありません。<br>
           （※スマホ復元はできないため、スマホの会話や設定を誤って壊す心配が絶対にありません）
         </div>
         <span class="portal-card-pill">ファイル名: AIペット_〇〇_高画質写真アルバム_...json（複数選択可）</span>
@@ -1013,7 +1021,6 @@
     </div>
   </div>
 
-  <!-- メイン表示エリア -->
   <main id="viewer-main-area">
     <div class="book-control-bar">
       <div class="book-pager" id="book-pager-box">
@@ -1038,7 +1045,7 @@
         <div class="diary-page-header">
           <div class="diary-page-date">
             <span>📅</span>
-            <span id="diary-full-date-disp">2026年11月25日</span>
+            <span id="diary-full-date-disp">2026年12月04日</span>
           </div>
           <div class="diary-page-meta">
             <span id="diary-weather-disp">🌤️ 快晴</span>
@@ -1184,7 +1191,6 @@
     </div>
   </div>
 
-  <!-- ガイドモーダル -->
   <div class="modal-overlay" id="guide-modal">
     <div class="modal-window">
       <div class="modal-header-row">
@@ -1206,12 +1212,11 @@
         写真右上の「✕」を押すと、不要な写真や重複写真をPCアルバムから個別に削除できます。<br><br>
         <b>📦 完全バックアップ（ブルー）:</b><br>
         スマホで「📁 ファイル保存」した全データです。日記の推敲や記憶の編集を行い、「💾 スマホに戻す保存」でスマホへ完全復元できます！<br>
-        写真をクリックすると、保管されている高解像度の原本写真を優先してフルスクリーン大画面表示します！
+        また、<b>「📦 写真を除去した軽量バックアップを出力」</b>を使うと、文章や設定を100%残したまま写真のみ安全に一掃した復元JSONを作成できます！
       </div>
     </div>
   </div>
 
-  <!-- 写真フルサイズ拡大モーダル -->
   <div id="photo-zoom-modal">
     <div class="zoom-content">
       <img src="" alt="写真拡大プレビュー" class="zoom-img" id="zoom-img">
@@ -1222,19 +1227,18 @@
   <script src="version.js"></script>
   <script>
     /* ==========================================================================
-       IndexedDB 自動永続蓄積アルバム ＆ バックアップ推敲エンジン (v1.4.4 Rev.6)
+       IndexedDB 自動永続蓄積アルバム ＆ バックアップ推敲エンジン (v1.6.1 Rev.8)
        ========================================================================== */
     const DB_NAME = 'AIPet_PhotoAlbum_DB';
     const DB_VERSION = 1;
     const STORE_NAME = 'photos';
 
     let gDB = null;
-    let gPackageData = null; // 完全バックアップ時用
-    let gActiveMode = 'photo_archive'; // デフォルトは写真アルバム
+    let gPackageData = null;
+    let gActiveMode = 'photo_archive';
     let gSortedDateKeys = [];
     let gCurrentDateKey = null;
 
-    // IndexedDB の初期化
     function openPhotoDB() {
       return new Promise((resolve, reject) => {
         if (gDB) { resolve(gDB); return; }
@@ -1254,7 +1258,6 @@
       });
     }
 
-    // 写真レコードの一意ID生成（重複排除用）
     function generatePhotoId(dateKey, base64Str) {
       let hash = 0;
       const len = Math.min(base64Str.length, 256);
@@ -1289,7 +1292,6 @@
       });
     }
 
-    // 単一写真の削除（PCアルバム個別メンテナンス）
     async function deleteSinglePhotoFromDB(id) {
       const db = await openPhotoDB();
       return new Promise((resolve, reject) => {
@@ -1326,6 +1328,7 @@
     const portalCardBackup = document.getElementById('portal-card-backup');
 
     const btnSavePackage = document.getElementById('btn-save-package');
+    const btnExportCleanBackup = document.getElementById('btn-export-clean-backup');
     const btnExportAllPhotos = document.getElementById('btn-export-all-photos');
     const btnOpenMemSettings = document.getElementById('btn-open-mem-settings');
     const btnOpenGuide = document.getElementById('btn-open-guide');
@@ -1372,7 +1375,6 @@
     const btnSketchUpload = document.getElementById('btn-sketch-upload-trigger');
     const sketchPhotoInput = document.getElementById('sketch-photo-input');
 
-    // トリガー紐付け
     btnTriggerPhoto.onclick = () => fileInputPhoto.click();
     portalCardPhoto.onclick = () => fileInputPhoto.click();
     btnTriggerBackup.onclick = () => fileInputBackup.click();
@@ -1387,7 +1389,6 @@
       if (file) handleIncomingFiles([file], 'backup');
     };
 
-    // ドラッグ＆ドロップ対応（画面全体どこでもドロップ可能）
     ['dragenter', 'dragover'].forEach(n => window.addEventListener(n, e => { e.preventDefault(); }));
     ['dragleave', 'drop'].forEach(n => window.addEventListener(n, e => { e.preventDefault(); }));
 
@@ -1417,7 +1418,6 @@
       return { id: cId, name: cName, title: cTitle, ownerCall, icon };
     }
 
-    // 複数ファイルの読み込みと安全判定
     async function handleIncomingFiles(files, intendedMode) {
       let addedPhotoCount = 0;
 
@@ -1425,7 +1425,7 @@
         try {
           const text = await file.text();
           const json = JSON.parse(text);
-          const isPureBackup = (json.format === 'kuro_pure_data_package_v3') || (json.diaries && json.memories && json.settings);
+          const isPureBackup = (json.format === 'kuro_pure_data_package_v4' || json.format === 'kuro_pure_data_package_v3') || (json.diaries && json.memories && json.settings);
 
           if (isPureBackup && intendedMode === 'backup') {
             gActiveMode = 'backup';
@@ -1434,23 +1434,36 @@
             return;
           }
 
-          // 写真原本またはバックアップから写真プールを抽出
           if (json.dailyPhotoPools) {
+            const existingPhotosInDB = await loadAllPhotosFromDB();
             const photosToStore = [];
+
             for (let k in json.dailyPhotoPools) {
               const cleanK = k.replace(/^kuro_daily_photos_(?:[a-z0-9]+_)?/, '');
               if (/^\d{4}-\d{2}-\d{2}$/.test(cleanK)) {
                 const arr = json.dailyPhotoPools[k] || [];
+                const dbPhotosForDate = existingPhotosInDB.filter(ep => ep.dateKey === cleanK);
+                const hasExistingOriginal = dbPhotosForDate.some(ep => calcBase64KB(ep.base64) >= 15);
+
                 arr.forEach(p => {
                   if (p && p.base64) {
-                    photosToStore.push({
-                      id: generatePhotoId(cleanK, p.base64),
-                      dateKey: cleanK,
-                      base64: p.base64,
-                      comment: p.comment || "",
-                      time: p.time || "",
-                      timestamp: p.timestamp || Date.now()
-                    });
+                    const incomingKB = calcBase64KB(p.base64);
+
+                    if (hasExistingOriginal && incomingKB <= 7) {
+                      return;
+                    }
+
+                    const exists = existingPhotosInDB.some(ep => ep.dateKey === cleanK && (ep.base64 === p.base64 || Math.abs(calcBase64KB(ep.base64) - incomingKB) <= 1));
+                    if (!exists) {
+                      photosToStore.push({
+                        id: generatePhotoId(cleanK, p.base64),
+                        dateKey: cleanK,
+                        base64: p.base64,
+                        comment: p.comment || "",
+                        time: p.time || "",
+                        timestamp: p.timestamp || Date.now()
+                      });
+                    }
                   }
                 });
               }
@@ -1469,11 +1482,10 @@
       await renderPermanentPhotoGallery();
 
       if (addedPhotoCount > 0) {
-        alert(`✅ ${addedPhotoCount}枚の写真を取り込み、PC内に自動保存しましたニャ！🐾\n（※毎回再保存する必要はありません）`);
+        alert(`✅ ${addedPhotoCount}枚の写真を取り込み、PC内に自動保存しましたニャ！🐾\n（※重複したスリム写真は自動排除されました）`);
       }
     }
 
-    // 起動時の初期化：PCのDBに写真があれば自動展開
     window.addEventListener('DOMContentLoaded', async () => {
       try {
         const storedPhotos = await loadAllPhotosFromDB();
@@ -1486,7 +1498,6 @@
       }
     });
 
-    // 写真ギャラリー描画（IndexedDBから全件取得して描画）
     async function renderPermanentPhotoGallery() {
       welcomePortal.style.display = 'none';
       viewerMainArea.style.display = 'flex';
@@ -1494,6 +1505,7 @@
       photoGalleryWrapper.style.display = 'flex';
 
       btnSavePackage.style.display = 'none';
+      btnExportCleanBackup.style.display = 'none';
       btnExportAllPhotos.style.display = 'flex';
       btnOpenMemSettings.style.display = 'none';
       document.getElementById('book-pager-box').style.display = 'none';
@@ -1504,7 +1516,6 @@
       const container = document.getElementById('gallery-cards-flow');
       container.innerHTML = '';
 
-      // 日付ごとにグルーピング
       const groupMap = new Map();
       let totalKB = 0;
       allPhotos.forEach(p => {
@@ -1555,13 +1566,11 @@
             <button type="button" class="btn-gallery-del" title="この写真をPCアルバムから削除">✕</button>
           `;
 
-          // 拡大プレビュー
           wrap.onclick = (e) => {
             if (e.target.classList.contains('btn-gallery-del')) return;
             openZoom(p.base64, `📸 ${dateKey} の原本スナップ写真 (${formatKBDisplay(pKB)})`);
           };
 
-          // ★ 個別削除ボタンのイベントハンドリング
           const delBtn = wrap.querySelector('.btn-gallery-del');
           delBtn.onclick = async (e) => {
             e.stopPropagation();
@@ -1579,7 +1588,6 @@
       });
     }
 
-    // 全写真一括書き出し（バックアップ用）
     btnExportAllPhotos.onclick = async () => {
       const allPhotos = await loadAllPhotosFromDB();
       if (allPhotos.length === 0) {
@@ -1626,7 +1634,6 @@
       alert(`【一括書き出し完了】\n全${allPhotos.length}枚の統合アルバムJSONを書き出しましたニャ！🐾`);
     };
 
-    // PCアルバム初期化
     btnClearDBPhotos.onclick = async () => {
       const ok = window.confirm("⚠️ 本当にPC内に保存されている全写真アルバムを消去（リセット）しますかニャ？\n（※消去する前に『全写真を一括書き出し』でバックアップすることをおすすめします）");
       if (ok) {
@@ -1639,7 +1646,6 @@
       }
     };
 
-    // 完全バックアップ（エディターモード）UI展開
     function setupBackupModeUI() {
       welcomePortal.style.display = 'none';
       viewerMainArea.style.display = 'flex';
@@ -1647,6 +1653,7 @@
       photoGalleryWrapper.style.display = 'none';
 
       btnSavePackage.style.display = 'flex';
+      btnExportCleanBackup.style.display = 'flex';
       btnExportAllPhotos.style.display = 'none';
       btnOpenMemSettings.style.display = 'flex';
       document.getElementById('book-pager-box').style.display = 'flex';
@@ -1762,10 +1769,6 @@
       const poolKey = meta.id === 'kuro' ? `kuro_daily_photos_${gCurrentDateKey}` : `kuro_daily_photos_${meta.id}_${gCurrentDateKey}`;
       let photos = (pkg.dailyPhotoPools && (pkg.dailyPhotoPools[poolKey] || pkg.dailyPhotoPools[`kuro_daily_photos_${gCurrentDateKey}`])) || [];
 
-      if (diary?.photo && !photos.some(p => p.base64 === diary.photo)) {
-        photos.unshift({ base64: diary.photo, comment: "メイン写真" });
-      }
-
       const hasPhotos = (photos.length > 0 || !!diary?.photo);
       const photoImg = document.getElementById('diary-main-photo-img');
       const photoBox = document.getElementById('diary-main-photo-box');
@@ -1775,21 +1778,14 @@
         diaryPhotoContainer.style.display = 'flex';
         diarySketchContainer.style.display = 'none';
 
-        const mainPhotoBase64 = diary?.photo || (photos.length > 0 ? photos[0].base64 : null);
+        const mainPhotoBase64 = (photos.length > 0 ? photos[0].base64 : diary?.photo) || null;
         if (mainPhotoBase64) {
           photoImg.src = mainPhotoBase64;
           photoImg.style.display = 'block';
           btnDetachPhoto.style.display = 'block';
 
-          // ★ 高解像度原本優先フルスクリーン連動
           photoBox.onclick = () => {
-            // 写真プール内から原本を探す（容量が大きい方の原本を優先してフルスクリーン表示）
-            let bestPhotoSrc = mainPhotoBase64;
-            if (photos.length > 0) {
-              const matchedOriginal = photos.find(p => p.base64 && calcBase64KB(p.base64) >= calcBase64KB(mainPhotoBase64));
-              if (matchedOriginal) bestPhotoSrc = matchedOriginal.base64;
-            }
-            openZoom(bestPhotoSrc, `📖 ${dateDisp.textContent} の高解像度原本写真 (${formatKBDisplay(calcBase64KB(bestPhotoSrc))})`);
+            openZoom(mainPhotoBase64, `📖 ${dateDisp.textContent} の高解像度原本写真 (${formatKBDisplay(calcBase64KB(mainPhotoBase64))})`);
           };
 
           const mainKB = calcBase64KB(mainPhotoBase64);
@@ -1803,32 +1799,36 @@
 
         btnDetachPhoto.onclick = (e) => {
           e.stopPropagation();
-          if (diary) { diary.photo = null; renderCurrentSpread(); }
+          if (photos.length > 0) {
+            photos.shift();
+            renderCurrentSpread();
+          }
         };
 
         snapGridBox.innerHTML = '';
         photos.forEach((p, idx) => {
           const pKB = calcBase64KB(p.base64);
           const item = document.createElement('div');
-          item.className = `snap-grid-item ${mainPhotoBase64 === p.base64 ? 'is-selected' : ''}`;
+          item.className = `snap-grid-item ${idx === 0 ? 'is-selected' : ''}`;
           item.innerHTML = `
             <img src="${p.base64}" alt="スナップ" class="snap-grid-img">
             <span class="snap-size-badge">${formatKBDisplay(pKB)}</span>
             <button type="button" class="btn-snap-del">✕</button>
           `;
 
-          // クリックでメイン写真に切り替え
           item.onclick = (e) => {
             if (e.target.classList.contains('btn-snap-del')) return;
-            if (diary) { diary.photo = p.base64; renderCurrentSpread(); }
+            if (idx > 0) {
+              const chosen = photos.splice(idx, 1)[0];
+              photos.unshift(chosen);
+              renderCurrentSpread();
+            }
           };
 
-          // 写真削除
           item.querySelector('.btn-snap-del').onclick = (e) => {
             e.stopPropagation();
             if (window.confirm("この写真を削除しますかニャ？")) {
               photos.splice(idx, 1);
-              if (diary && diary.photo === p.base64) diary.photo = photos.length > 0 ? photos[0].base64 : null;
               updateBackupSummaryPills();
               renderCurrentSpread();
             }
@@ -2012,6 +2012,42 @@
       URL.revokeObjectURL(url);
 
       alert(`【完全バックアップ保存完了】\n「${filename}」を書き出しました！\n\nスマホの設定画面で「📁 ファイル読込」からこのファイルを選ぶと、推敲した絵日記・記憶・音声辞書がスマホへ完全に復元されますニャ！`);
+    };
+
+    /* ★ 写真を除去した軽量クリーンバックアップ出力処理 */
+    btnExportCleanBackup.onclick = () => {
+      if (!gPackageData) return;
+      const confirmClean = window.confirm("【安全確認：写真を除去した軽量バックアップを出力】\n\n・大切な会話テキスト、絵日記の文章、ひとこと、一生忘れない記憶帳、設定は【100%完全保持】されます。\n・スマホの空き容量を圧迫している写真データ（Base64）のみを綺麗にゼロにします。\n\n書き出されたファイルをスマホの「📁 ファイル読込」で読み込ませることで、スマホの容量を数十KBレベルに劇的スリム化できます。\n出力しますかニャ？");
+      if (!confirmClean) return;
+
+      const cleanPkg = JSON.parse(JSON.stringify(gPackageData));
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+      const hm = `${pad(now.getHours())}${pad(now.getMinutes())}`;
+      const meta = getPackageCharacterMeta(cleanPkg);
+
+      cleanPkg.dailyPhotoPools = {};
+      if (Array.isArray(cleanPkg.diaries)) {
+        cleanPkg.diaries.forEach(d => {
+          if (d) {
+            d.hasPhoto = false;
+            delete d.photo;
+          }
+        });
+      }
+
+      cleanPkg.exportedAt = now.toLocaleString('ja-JP');
+      const filename = `AIペット_${meta.title}_完全バックアップ_写真除去クリーン_${ymd}_${hm}.json`;
+
+      const blob = new Blob([JSON.stringify(cleanPkg, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      alert(`【軽量クリーンバックアップ出力完了】\n「${filename}」を書き出しましたニャ！🎉\n\nスマホの設定画面から「📁 ファイル読込」でこのファイルを選ぶと、文章や思い出を1文字も失わずに写真のみ安全に一掃され、スマホが超快適になりますニャ！`);
     };
 
     btnPrintPage.onclick = () => window.print();
