@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.16] 「だーれだ？」「これなんだ？」もの当てクイズ・お顔＆服装・表情観察カードスタイリング完全維持 */
+/* [稼働Ver 作業版 Rev.17] STEP 2 日記帳内タブ切替（絵日記／会話ログ）スタイリング完全統合 */
 
 /* ==========================================================================
    新・4大カラーテーマ完全定義 ＆ 端末外観（ライト=白 / ダーク=黒）自動追従
@@ -2579,7 +2579,7 @@ html, body {
 }
 
 /* ==========================================================================
-   絵日記アルバム（BookStudio）＆ 写真なし日スケッチカード
+   絵日記アルバム（BookStudio）＆ 写真なし日スケッチカード ＆ 会話ログタブ
    ========================================================================== */
 #book-studio-modal {
   position: fixed;
@@ -2608,21 +2608,55 @@ html, body {
 .studio-top-bar {
   background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
   color: #f8fafc;
-  padding: 10px 18px;
+  padding: 8px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   border-bottom: 2px solid #334155;
   flex-shrink: 0;
+  gap: 8px;
 }
 .studio-top-title {
-  font-size: 14.5px;
+  font-size: 13.5px;
   font-weight: 900;
   color: #38bdf8;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  white-space: nowrap;
 }
+
+/* ★ STEP 2: 日記帳内カプセル切替タブバー */
+.studio-tab-bar {
+  display: flex;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 16px;
+  padding: 2.5px;
+  gap: 3px;
+}
+.studio-tab-btn {
+  padding: 5px 12px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  transition: all 0.18s;
+  white-space: nowrap;
+}
+.studio-tab-btn.is-active {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.4);
+}
+.studio-tab-btn:active { transform: scale(0.95); }
+
 .studio-main-body {
   flex: 1;
   display: flex;
@@ -2653,6 +2687,93 @@ html, body {
   gap: 7px;
   position: relative;
   min-height: 0;
+}
+
+/* ★ STEP 2: 日記帳内会話ログビューシート */
+.studio-chat-sheet {
+  flex: 1;
+  height: 100%;
+  background: #ffffff;
+  border: 2px solid #cbd5e1;
+  border-radius: 20px;
+  padding: 10px 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  position: relative;
+  min-height: 0;
+}
+.studio-chat-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1.5px solid #e2e8f0;
+  padding-bottom: 6px;
+  flex-shrink: 0;
+}
+.studio-chat-date-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.studio-chat-count-badge {
+  font-size: 11px;
+  font-weight: 800;
+  color: #0284c7;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  padding: 2px 8px;
+  border-radius: 10px;
+}
+.studio-chat-scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 4px 2px 14px 2px;
+}
+.studio-chat-scroll-area::-webkit-scrollbar { width: 4px; }
+.studio-chat-scroll-area::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+.studio-chat-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.studio-chat-row.user { align-items: flex-end; }
+.studio-chat-row.model { align-items: flex-start; }
+.studio-chat-time {
+  font-size: 9.5px;
+  color: #94a3b8;
+  font-weight: 700;
+  margin-bottom: 2px;
+  padding: 0 4px;
+}
+.studio-chat-bubble {
+  max-width: 86%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.studio-chat-row.user .studio-chat-bubble {
+  background: #0284c7;
+  color: #ffffff;
+  border-bottom-right-radius: 3px;
+}
+.studio-chat-row.model .studio-chat-bubble {
+  background: #fdf2f8;
+  color: #1e293b;
+  border: 1px solid #fbcfe8;
+  border-bottom-left-radius: 3px;
 }
 
 .book-page-header {
