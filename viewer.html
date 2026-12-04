@@ -1,10 +1,10 @@
-<!-- [作業版 Rev.8] 写真プール1元管理適合・写真除去クリーンバックアップ出力新設・PC内IndexedDB自動永続蓄積アルバム・完全バックアップ推敲両立 -->
+<!-- [作業版 Rev.9] STEP 2 スマホ内IndexedDB過去全ログ合流・写真プール1元管理・完全バックアップ推敲＆PC永久アルバム完全合致 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.6.1</title>
+  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.6.2</title>
 
   <style>
     :root {
@@ -972,7 +972,7 @@
     <div class="header-logo">
       <span id="header-logo-icon">🐾</span>
       <span id="header-logo-title">AIペットの思い出ビューワー ＆ エディター</span>
-      <span class="badge" id="header-pkg-version">v1.6.1 対応</span>
+      <span class="badge" id="header-pkg-version">v1.6.2 対応</span>
     </div>
 
     <div class="header-actions">
@@ -1014,7 +1014,7 @@
         <div class="portal-card-title">完全バックアップを開く</div>
         <div class="portal-card-desc">
           スマホの設定で「📁 ファイル保存」した完全バックアップファイルを開きます。<br><br>
-          絵日記の推敲、会話ログの確認、記憶帳や音声辞書の編集を行い、スマホへ完全復元できます。
+          絵日記の推敲、過去全期間の会話ログの確認、記憶帳や音声辞書の編集を行い、スマホへ完全復元できます。
         </div>
         <span class="portal-card-pill">ファイル名: AIペット_〇〇_完全バックアップ_...json</span>
       </div>
@@ -1211,7 +1211,7 @@
         PCの巨大ストレージ（IndexedDB）に自動で永久保存されるため、毎回再保存する必要がありません。<br>
         写真右上の「✕」を押すと、不要な写真や重複写真をPCアルバムから個別に削除できます。<br><br>
         <b>📦 完全バックアップ（ブルー）:</b><br>
-        スマホで「📁 ファイル保存」した全データです。日記の推敲や記憶の編集を行い、「💾 スマホに戻す保存」でスマホへ完全復元できます！<br>
+        スマホで「📁 ファイル保存」した全データです（IndexedDBに退避された過去ログも完全結合されています）。日記の推敲や過去の会話ログの閲覧、記憶の編集を行い、「💾 スマホに戻す保存」でスマホへ完全復元できます！<br>
         また、<b>「📦 写真を除去した軽量バックアップを出力」</b>を使うと、文章や設定を100%残したまま写真のみ安全に一掃した復元JSONを作成できます！
       </div>
     </div>
@@ -1227,7 +1227,7 @@
   <script src="version.js"></script>
   <script>
     /* ==========================================================================
-       IndexedDB 自動永続蓄積アルバム ＆ バックアップ推敲エンジン (v1.6.1 Rev.8)
+       IndexedDB 自動永続蓄積アルバム ＆ バックアップ推敲エンジン (v1.6.2 Rev.9)
        ========================================================================== */
     const DB_NAME = 'AIPet_PhotoAlbum_DB';
     const DB_VERSION = 1;
@@ -1672,6 +1672,12 @@
           if (/^\d{4}-\d{2}-\d{2}$/.test(cleanK)) dateSet.add(cleanK);
         });
       }
+      if (pkg.dailyChatLogs) {
+        Object.keys(pkg.dailyChatLogs).forEach(k => {
+          const cleanK = k.replace(/^kuro_daily_logs_(?:[a-z0-9]+_)?/, '');
+          if (/^\d{4}-\d{2}-\d{2}$/.test(cleanK)) dateSet.add(cleanK);
+        });
+      }
       if (Array.isArray(pkg.diaries)) {
         pkg.diaries.forEach(d => { if (d && d.dateKey) dateSet.add(d.dateKey); });
       }
@@ -1758,7 +1764,7 @@
 
       dateDisp.textContent = diary?.fullDate || gCurrentDateKey;
       weatherDisp.textContent = `🌤️ ${diary?.weather || '快晴'}`;
-      tempDisp.textContent = `🌡️ ${diary?.temperature || '22'}℃`;
+      tempDisp.textContent = `🌡️ ${diary?.temperature !== undefined && diary?.temperature !== null ? diary.temperature : '22'}℃`;
 
       diaryTextInput.value = diary?.content || "";
       diaryCharCounter.textContent = `${diaryTextInput.value.length} 文字`;
