@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.18] 写真プール1元管理・スマホ内IndexedDB会話ログ自動退避・不要ボタン撤去 -->
+<!-- [稼働Ver 作業版 Rev.19] STEP 2 スマホ日記帳内タブ切替（絵日記／会話ログ）・IndexedDB過去ログ透過閲覧 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.6.1_rev18">
+  <link rel="stylesheet" href="style.css?v=v1.6.2_rev19">
 </head>
 <body>
 
@@ -202,7 +202,7 @@
     </div>
   </div>
 
-  <!-- 絵日記アルバムモーダル -->
+  <!-- 絵日記アルバムモーダル（絵日記／その日の会話ログ 切替タブ対応） -->
   <div id="book-studio-modal">
     <div class="book-studio-window">
       <div class="studio-top-bar">
@@ -210,12 +210,20 @@
           <span>📖</span>
           <span id="studio-top-title-text">思い出絵日記アルバム</span>
         </div>
+        <!-- ★ STEP 2: 絵日記 ⇔ 会話ログ ワンタップ切替カプセルタブ -->
+        <div class="studio-tab-bar" id="studio-tab-bar">
+          <button type="button" class="studio-tab-btn is-active" id="tab-btn-diary" data-tab="diary">📖 絵日記</button>
+          <button type="button" class="studio-tab-btn" id="tab-btn-chat" data-tab="chat">💬 会話ログ</button>
+        </div>
         <button type="button" class="btn-diary-close" id="btn-close-studio" title="閉じる">✕</button>
       </div>
 
       <div class="studio-main-body">
         <div class="studio-diary-book-pane">
+          <!-- 絵日記表示ビュー -->
           <div id="studio-diary-single-page" style="flex:1;display:flex;flex-direction:column;min-height:0;"></div>
+          <!-- 会話ログ表示ビュー -->
+          <div id="studio-chat-single-page" style="flex:1;display:none;flex-direction:column;min-height:0;"></div>
         </div>
       </div>
 
@@ -592,8 +600,8 @@
           日記、日別スナップ写真（最大12枚）、全会話ログ、かぞく・お友達・同僚のお顔帳をいつでもファイルに保存・完全復元できます！
         </div>
         <div class="pc-sync-btn-row">
-          <button type="button" class="btn-pc-sync" id="btn-download-backup">📁 ファイル保存</button>
-          <button type="button" class="btn-pc-sync" id="btn-trigger-restore">📁 ファイル読込</button>
+          <button type="button" class="btn-download-backup" id="btn-download-backup">📁 ファイル保存</button>
+          <button type="button" class="btn-trigger-restore" id="btn-trigger-restore">📁 ファイル読込</button>
           <input type="file" id="file-input-restore" accept=".json" style="display:none;">
         </div>
 
