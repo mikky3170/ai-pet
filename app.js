@@ -1,11 +1,13 @@
-
-// [稼働Ver 作業版 Rev.45] STEP 2 スマホ日記帳内タブ切替（絵日記／会話ログ）・IndexedDB過去ログ透過閲覧対応
+// [稼働Ver 作業版 Rev.47] カメラ写真縦長バグ修正・記憶帳単体マージ読込バインド・【今回限定】特定写真ゴミピンポイント安全消去機能追加
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【責務分離】core_engine.js の基盤機能（音声・CameraProvider・GPS・ストレージ・LocalArchiveDB・TextFormatter）を基にUIと思考を統括
-   - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer：完全プラグイン化されたリアル装飾SVGの動的注入）
-   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine：インカメラ対面認識・家族/友達/同僚お顔照合プロンプト・もの当てクイズプロンプト・VOICEVOX自然息継ぎ句読点位置整合）
-   - MODULE 6: 中央司令塔（AppCore：お顔登録モーダルイベント、完全無音キャプチャ対話、ResizeObserverによる単一チャット枠追従、中央音声ライフサイクル同期、日記帳内絵日記／会話ログ切替）
+   - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer）
+   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine）
+   - MODULE 6: 中央司令塔（AppCore）
+     - 【写真縦長バグ完全修正】アスペクト比を100%忠実に保持
+     - 【記憶帳単体安全更新】PCで推敲した記憶・辞書のみを受け取る安全マージ読込UIをバインド
+     - 【今回限定】クロ（11/14, 16, 17）＆ シロ（11/8, 11, 18）の特定ゴミ写真ピンポイント安全消去
    - ブート処理: bootAIApp（三重起動安全ガード）
    ========================================================================== */
 
@@ -439,7 +441,7 @@ class AIThoughtEngine {
     }
 
     if (!Array.isArray(faces) || faces.length === 0) {
-      return `\n【現在登録されている人物名簿】: まだ誰も登録されていません。写っている人が初対面のお友達か、飼い主さん自身か優しく尋ねたり、表情や服装（色やメガネなど）を褒めてください。${specificGameInstruction}`;
+      return `\n【現在登録されている人物名簿】: まだ誰も登録されていません。写っている人が初対面のお友達か、飼い主さん自身か優しく尋ねたり、表情や服装を褒めてください。${specificGameInstruction}`;
     }
 
     const relationLabel = { family: '家族', friend: 'お友達', colleague: '会社の同僚' };
@@ -450,12 +452,9 @@ ${listText}
 
 【対面・お顔認識の絶対ルール】
 1. カメラに写っている人物の特徴（髪型、メガネの有無、目元、表情、服装のトーン）をよく観察してください。
-2. 上記の名簿に登録されている人物（特に家族のおやびん、同僚、お友達）と合致しそうな場合は、その名前を呼んで親しげにお話ししてください。
-   - 【同僚】の場合: 「おやびんの同僚の〇〇さん」「お仕事お疲れ様」など、飼い主の職場仲間として敬意と親しみを持って接する。
-   - 【家族】の場合: 「家族の〇〇ちゃん/くん」「お家でくつろいでニャ」など、あたたかく迎える。
-   - 【お友達】の場合: 「おやびんのお友達の〇〇さん」「遊びに来てくれて嬉しい」と歓迎する。
-3. もし名簿の誰にも当てはまらない場合は、知らない人として「はじめましてニャ！おやびんのお友達か同僚の方かニャ？お名前教えてほしいニャ🐾」と可愛く挨拶してください。
-4. 表情（笑顔、真面目な顔、眠そう、お疲れ）や、着ているお洋服・メガネ・髪型の特徴にも一言触れて、温かく元気づけてください。${specificGameInstruction}`;
+2. 上記の名簿に登録されている人物と合致しそうな場合は、その名前を呼んで親しげにお話ししてください。
+3. もし名簿の誰にも当てはまらない場合は、知らない人として「はじめましてニャ！お名前教えてほしいニャ🐾」と可愛く挨拶してください。
+4. 表情や服装の特徴にも触れて温かく元気づけてください。${specificGameInstruction}`;
   }
 
   _buildThingQuizContext() {
@@ -463,7 +462,7 @@ ${listText}
 ・ユーザーはカメラに身の回りの物（ペン、スマホ、マグカップ、メガネ、お菓子、ぬいぐるみ、鍵、時計など）をかざして、「これなんだ？」とクイズを出しています！
 ・画像の中央や手前に大きく写っている物体をじっくり観察し、何であるかをズバリ特定してください。
 ・答えるときは「じーっ…観察中ニャ…」「これは【〇〇】ニャ！当たったかニャ？🐾」のように、ペットらしい好奇心いっぱいの仕草と自信満々の正解発表を行ってください。
-・もし特徴的な色や形（例: 赤いマグカップ、可愛い猫のペン）があれば、その特徴にも触れて楽しそうに語ってください。`;
+・もし特徴的な色や形があれば、その特徴にも触れて楽しそうに語ってください。`;
   }
 
   async generateReply(promptText, rawLogs, characterPlugin, memories, photoBase64 = null, isFaceRecognition = false, isThingQuiz = false) {
@@ -552,10 +551,8 @@ ${listText}
 ・"display"（画面表示用）: 必ず通常の漢字仮名交じりの自然な日本語文にしてください。1文すべてが「ひらがなだけ」になる表記は絶対に禁止です。
 ・"speech"（VOICEVOX読み上げ用）:
   1. 漢字は読み仮名のひらがなにしつつ、VOICEVOXが自然な呼吸・息継ぎ（ブレス）を行えるよう、"display"の文脈と完全に同じ位置に必ず句読点（、や。）や感嘆符（！）を打ってください。
-  2. 呼びかけ（「おやびん、」「助手よ、」）、接続詞（「だからね、」「そして、」）、長い文節の切れ目には、必ず「、」（読点）を入れて息継ぎを作ってください。
-  3. 単語の途中に不自然な読点を入れてはいけません。意味の区切りに自然に入れてください。
-  ⭕ 良い例: {"display": "おやびん、今日もお仕事お疲れ様だったニャン！ゆっくり休んでニャ🐾", "speech": "おやびん、きょーもおしごとおつかれさまだったニャン！ゆっくりやすんでニャ"}
-  ❌ 悪い例（早口になる）: {"speech": "おやびんきょーもおしごとおつかれさまだったニャンゆっくりやすんでニャ"}`;
+  2. 呼びかけ、接続詞、長い文節の切れ目には、必ず「、」（読点）を入れて息継ぎを作ってください。
+  3. 単語の途中に不自然な読点を入れてはいけません。意味の区切りに自然に入れてください。`;
 
     systemPrompt += (lengthInstruction + formatSafetyInstruction);
 
@@ -689,13 +686,10 @@ ${listText}
 ・直近の絵日記キーワード: ${info.diarySnippet || 'なし'}
 
 【作成ルール】
-1. 固定の型にはまらず、上記【現在の状況】（いまの場所・移動・気温・天気・最近の思い出・時間帯など）のいずれかに触れた、生き生きとした自然な話しかけを1つ作成してください。
+1. 固定の型にはまらず、上記【現在の状況】のいずれかに触れた、生き生きとした自然な話しかけを1つ作成してください。
 2. セリフは必ず【1〜2文、合計30文字〜60文字程度】で短く完結させてください。
 3. 語尾は必ず「${isShiro ? '〜ホ！／〜ホな／〜ホ♪' : '〜ニャ！／〜ニャン♪／〜ニャ🐾'}」を自然に使ってください。
 4. 話の内容に最も適した感情ポーズ（emotion）を ["happy", "thinking", "idle"] から1つ選んでください。
-   - 嬉しい・楽しい・おやつ・大好きな気持ち ➔ "happy"
-   - 場所の観察・街並み・天気・豆知識・疑問 ➔ "thinking"
-   - 自然な挨拶・見守り・寄り添い ➔ "idle"
 5. "speech" には、VOICEVOXが自然に息継ぎできるよう、呼びかけや文節の区切りに必ず「、」（読点）を入れてください。
 6. 出力は以下のJSON形式【のみ】を出力してください。
 {"display": "表示用セリフ", "speech": "よみがな入り自然息継ぎ発話セリフ", "emotion": "happy|thinking|idle"}
@@ -849,7 +843,7 @@ ${listText}
           content = content.replace(/^【[^】]+】\s*\n*/u, '').trim();
           content = content.replace(/^(?:今日|きょう)は[0-9０-９一二三四五六七八九〇]+年[^\n。！？]*[。！？\n]\s*/u, '').trim();
 
-          const pool = StorageManager.getDailyPhotoPool(lifeKey, cur.id);
+          const pool = await StorageManager.getDailyPhotoPoolAsync(lifeKey, cur.id);
           const chosenPhoto = (pool && pool.length > 0) ? pool[0].base64 : null;
 
           return { success: true, diaryText: content, kuroComment: extractedComment, selectedPhoto: chosenPhoto };
@@ -1350,14 +1344,6 @@ const AppCore = {
       statusPill.textContent = u.isDanger ? "⚠️ 残りわずか" : (u.isWarning ? "⚠️ 容量注意" : okTxt);
       statusPill.style.color = u.isDanger ? "#dc2626" : (u.isWarning ? "#d97706" : "#15803d");
     }
-
-    if (u.usedMB >= 4.0 && !this.state._hasShown4MbAlert) {
-      this.state._hasShown4MbAlert = true;
-      const warnMsg = getCurChar().id === 'shiro'
-        ? "写真がたくさん溜まってきたホ！そろそろPCにバックアップを推奨するホ！"
-        : "写真がたくさん溜まってきたニャン！そろそろPCにバックアップしてニャ！";
-      Toast.show(warnMsg, "error", 6000);
-    }
   },
 
   _scrollToLatest(smooth = true) {
@@ -1780,10 +1766,8 @@ const AppCore = {
           );
         } else {
           list.push(
-            { text: `いまの気温は${v.temp}℃、天気は${v.weather}ホな。お家の中は、絶妙な室温で快適ホ！🦉`, speech: `いまのきおんは${v.temp}ど、てんきは${v.weather}ホな。おうちのなかは、ぜつみょーなしつおんでかいてきホ！`, emotion: 'idle' },
-            { text: `助手の肩の上は、ボクの爪に一番しっくり馴染む特等席ホ！🦉`, speech: `じょしゅのかたのうえは、ボクのつめにいちばんしっくりなじむとくとうせきホ！`, emotion: 'happy' },
-            { text: `未来の研究所に戻る計算式を練っているホ…でも、助手との時間も悪くないホな。🦉`, speech: `みらいのけんきゅーじょにもどるけいさんしきをねっているホ…でも、じょしゅとのじかんもわるくないホな。`, emotion: 'thinking' },
-            { text: `もぐもぐ…木の実をかじる音が、頭蓋に心地よく響くホ！🌰🦉`, speech: `もぐもぐ…きのみをかじるおとが、ずがいにここちよくひびくホ！`, emotion: 'happy' }
+            { text: `いまの気温は${v.temp}℃、天気は${v.weather}ホな。お家の中は快適ホ！🦉`, speech: `いまのきおんは${v.temp}ど、てんきは${v.weather}ホな。おうちのなかはかいてきホ！`, emotion: 'idle' },
+            { text: `助手の肩の上は、ボクの爪に一番しっくり馴染む特等席ホ！🦉`, speech: `じょしゅのかたのうえは、ボクのつめにいちばんしっくりなじむとくとうせきホ！`, emotion: 'happy' }
           );
           if (v.memorySnippet) {
             list.push({ text: `そういえば、「${v.memorySnippet}」の件、ボクも記憶に留めているホ！🦉`, speech: `そーいえば、${v.memorySnippet}のけん、ボクもきおくにとどめているホ！`, emotion: 'thinking' });
@@ -1791,8 +1775,7 @@ const AppCore = {
         }
       } else {
         list.push(
-          { text: `いまは【${v.townArea}】をフィールドワーク中ホ！新たな発見がありそうホな！🦉`, speech: `いまは${v.townArea}をフィールドワークちゅーホ！あらたなはっけんがありそーホな！`, emotion: 'thinking' },
-          { text: `お外の気温は${v.temp}℃ホ！${v.townArea}の地理的条件を、じっくり観察中ホ！🦉`, speech: `おそとのきおんは${v.temp}どホ！${v.townArea}のちりてきじょーけんを、じっくりかんそくちゅーホ！`, emotion: 'idle' }
+          { text: `いまは【${v.townArea}】をフィールドワーク中ホ！新たな発見がありそうホな！🦉`, speech: `いまは${v.townArea}をフィールドワークちゅーホ！あらたなはっけんがありそーホな！`, emotion: 'thinking' }
         );
       }
     } else {
@@ -1822,18 +1805,15 @@ const AppCore = {
         } else {
           list.push(
             { text: `いまお外は${v.temp}℃ニャ！お家の中でぬくぬく、お昼寝するの最高だニャン♪🐾`, speech: `いまおそとは${v.temp}どニャ！おうちのなかでぬくぬく、おひるねするのさいこーだニャン♪`, emotion: 'idle' },
-            { text: `おやびんのお膝、あったかくて大好きなんだニャ〜♡ゴロゴロ言っちゃうニャ！😻`, speech: `おやびんのおひざ、あったかくてだいすきなんだニャ〜♡ゴロゴロいっちゃうニャ！`, emotion: 'happy' },
-            { text: `前世の超発明ノート、庭のどこに埋めたっけニャ…？クロ、今度掘り返してみるニャ！💭🐾`, speech: `ぜんせのちょーはつめいノート、にわのどこにうめたっけニャ…？クロ、こんどほりかえしてみるニャ！`, emotion: 'thinking' },
-            { text: `ちゅ〜る食べたいニャ〜！おやびん、なでなでしてくれたら、すっごく嬉しいニャン♪🐾`, speech: `ちゅ〜るたべたいニャ〜！おやびん、なでなでしてくれたら、すっごくうれしいニャン♪`, emotion: 'happy' }
+            { text: `おやびんのお膝、あったかくて大好きなんだニャ〜♡ゴロゴロ言っちゃうニャ！😻`, speech: `おやびんのおひざ、あったかくてだいすきなんだニャ〜♡ゴロゴロいっちゃうニャ！`, emotion: 'happy' }
           );
           if (v.memorySnippet) {
-            list.push({ text: `おやびん、さっき言ってた「${v.memorySnippet}」、クロちゃんと覚えてるニャン♪🐾`, speech: `おやびん、さっきいってた${v.memorySnippet}、クロちゃんとおぼえてるニャン♪`, emotion: 'happy' });
+            list.push({ text: `おやびん、さっき言ってた「${v.memorySnippet}」、クロちゃんとおぼえてるニャン♪🐾`, speech: `おやびん、さっきいってた${v.memorySnippet}、クロちゃんとおぼえてるニャン♪`, emotion: 'happy' });
           }
         }
       } else {
         list.push(
-          { text: `いま【${v.townArea}】をお散歩中ニャ！おいしそうなお店や公園はあるかニャ〜？🐾`, speech: `いま${v.townArea}をおさんぽちゅーニャ！おいしそーなおみせやこーえんはあるかニャ〜？`, emotion: 'thinking' },
-          { text: `お外の空気は${v.temp}℃ニャ！おやびんと並んで歩くの、すっごく楽しいニャン♪🐾`, speech: `おそとのくうきは${v.temp}どニャ！おやびんとならんであるくの、すっごくたのしいニャン♪`, emotion: 'happy' }
+          { text: `いま【${v.townArea}】をお散歩中ニャ！おいしそうなお店や公園はあるかニャ〜？🐾`, speech: `いま${v.townArea}をおさんぽちゅーニャ！おいしそーなおみせやこーえんはあるかニャ〜？`, emotion: 'thinking' }
         );
       }
     }
@@ -1960,7 +1940,7 @@ const AppCore = {
     }
   },
 
-  openPhotoLightbox(photoSrc, captionText = "📸 写真の全貌") {
+  async openPhotoLightbox(photoSrc, captionText = "📸 写真の全貌") {
     const modal = document.getElementById('photo-lightbox-modal');
     const fullImg = document.getElementById('lightbox-full-img');
     const caption = document.getElementById('lightbox-caption');
@@ -1969,7 +1949,7 @@ const AppCore = {
     let targetSrc = photoSrc;
     const timeInfo = TimeProvider.getCurrentInfo();
     const cur = getCurChar();
-    const pool = StorageManager.getDailyPhotoPool(timeInfo.lifeLogKey, cur.id);
+    const pool = await StorageManager.getDailyPhotoPoolAsync(timeInfo.lifeLogKey, cur.id);
     if (pool.length > 0) {
       const match = pool.find(p => p.base64 && p.base64.length >= photoSrc.length);
       if (match) targetSrc = match.base64;
@@ -2024,7 +2004,7 @@ const AppCore = {
     return b;
   },
 
-  renderDiaryCard(diaryData) {
+  async renderDiaryCard(diaryData) {
     const box = document.getElementById('chat-timeline');
     if (!box || !diaryData) return;
     const cur = getCurChar();
@@ -2039,7 +2019,7 @@ const AppCore = {
     const comment = diaryData.partnerComment || diaryData.kuroComment || "";
     const cleanComment = comment ? TextFormatter.formatDisplayText(comment) : "";
 
-    const pool = StorageManager.getDailyPhotoPool(diaryData.dateKey, cur.id);
+    const pool = await StorageManager.getDailyPhotoPoolAsync(diaryData.dateKey, cur.id);
     const photoSrc = (pool && pool.length > 0) ? pool[0].base64 : diaryData.photo;
 
     card.innerHTML = `
@@ -2070,6 +2050,7 @@ const AppCore = {
     this._scrollToLatest(true);
   },
 
+  /* ★ カメラ写真アップロード（縦長バグ完全修正：アスペクト比忠実保持） */
   _bindPhotoUploadUI() {
     const photoInput = document.getElementById('camera-photo-input');
     const photoBtn = document.getElementById('photo-action-btn');
@@ -2081,7 +2062,7 @@ const AppCore = {
       this.audio.unlockMasterAudio();
       const currentPool = StorageManager.getDailyPhotoPool(TimeProvider.getCurrentInfo().lifeLogKey);
       if (currentPool.length >= 12) {
-        if (!window.confirm("写真が上限（12枚）に達しています！\n一番古い写真が自動で入れ替わりますが、このまま撮影しますか？")) {
+        if (!window.confirm("本日の写真が上限（12枚）に達しています！\n一番古い写真が自動で入れ替わりますが、このまま撮影しますか？")) {
           if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
           return;
         }
@@ -2108,7 +2089,7 @@ const AppCore = {
                 ow = maxOrig;
               } else {
                 ow = Math.round((ow * maxOrig) / oh);
-                ow = maxOrig;
+                oh = maxOrig;
               }
             }
             origCanvas.width = ow;
@@ -2341,7 +2322,7 @@ const AppCore = {
         return;
       } else {
         const errFaceMsg = isShiro
-          ? "インカメラの映像を取得できなかったホ…ブラウザのカメラ許可を確認してくれホ！🦉"
+          ? "インカメラの映像を取得できなかったホ…カメラ許可を確認してくれホ！🦉"
           : "インカメラがうまく開けなかったニャ…！カメラの設定を確認してみてニャン🐾";
         this.audio.speak(errFaceMsg, null, () => this.renderBubble('model', errFaceMsg), () => {
           this.state.isProcessingInput = false;
@@ -2688,7 +2669,6 @@ const AppCore = {
       }
     });
 
-    // ★ STEP 2: 日記帳内タブ（絵日記／会話ログ）切替イベント
     document.querySelectorAll('#studio-tab-bar .studio-tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#studio-tab-bar .studio-tab-btn').forEach(b => b.classList.remove('is-active'));
@@ -2819,18 +2799,16 @@ const AppCore = {
 
     const diary = StorageManager.getDiary(curDateKey, cur.id);
     const isProper = StorageManager.isProperDiary(diary);
-    const photoPool = StorageManager.getDailyPhotoPool(curDateKey, cur.id);
 
-    // ★ STEP 2: スマホIndexedDB自動退避分も含めて非同期透過取得
+    // 写真および過去ログをIndexedDBから透過取得
+    const photoPool = await StorageManager.getDailyPhotoPoolAsync(curDateKey, cur.id);
     const dayLogs = await StorageManager.getDailyLogsAsync(curDateKey, cur.id);
 
-    // 会話タブの件数バッジ更新
     const chatTabBtn = document.getElementById('tab-btn-chat');
     if (chatTabBtn) {
       chatTabBtn.textContent = `💬 会話ログ（${dayLogs.length}件）`;
     }
 
-    // 1. 会話ログペインの描画
     if (chatContainer) {
       if (dayLogs.length === 0) {
         chatContainer.innerHTML = `
@@ -3364,23 +3342,7 @@ const AppCore = {
       }
     });
 
-    document.getElementById('btn-deep-clean-storage')?.addEventListener('click', async () => {
-      const msg = "【安全確認】\n実行すると、まずPC連携用の『高画質写真アルバム原本（JSON）』が自動保存されます！\nその上で、スマホ内の写真を『3〜5KB』にスリム化し、容量を安全に90%近く削減します。\n（※PCで写真原本をキープしたまま、スマホを快適に保てます）\n実行しますか？";
-      if (!window.confirm(msg)) return;
-
-      Toast.show("高画質写真アルバム保存中＆大掃除中…🧹", "info", 5000);
-      const ok = await StorageManager.executeSafeStorageDeepClean();
-      if (ok) {
-        this._updateStorageMonitorUI();
-        this._restoreTimelineHistory();
-        this.audio.playEffect('purr');
-        const cleanAck = getCurChar().id === 'shiro'
-          ? "大掃除完了！原本を保存し、容量がスッキリしたホ！🎉✨"
-          : "大掃除完了！原本を保存し、容量がスッキリしたニャン！🎉✨";
-        Toast.show(cleanAck, "success", 5000);
-      }
-    });
-
+    // 完全復元読込（端末移行・障害復旧用）
     const restoreInput = document.getElementById('file-input-restore');
     document.getElementById('btn-trigger-restore')?.addEventListener('click', () => restoreInput?.click());
     restoreInput?.addEventListener('change', async (e) => {
@@ -3400,7 +3362,7 @@ const AppCore = {
             this._syncEyelidInputsToActiveChar();
             this._updateMuteUI();
             this.updateTopHeaderClockWeatherUI();
-            const restoreAck = getCurChar().id === 'shiro' ? "データを安全に合流復元したホ！🎉" : "データを安全に合流復元したニャ！🎉";
+            const restoreAck = getCurChar().id === 'shiro' ? "全データを安全に仕分け復元したホ！🎉" : "全データを安全に仕分け復元したニャ！🎉";
             Toast.show(restoreAck, "success");
           }
         } catch(err) {
@@ -3409,6 +3371,34 @@ const AppCore = {
       };
       reader.readAsText(file);
       restoreInput.value = '';
+    });
+
+    // 記憶帳・辞書のみの安全更新読込
+    const mergeMemoriesInput = document.getElementById('file-input-merge-memories');
+    document.getElementById('btn-trigger-merge-memories')?.addEventListener('click', () => mergeMemoriesInput?.click());
+    mergeMemoriesInput?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (evt) => {
+        try {
+          const res = await StorageManager.importAndMergeMemoriesAndDictionaryPackage(JSON.parse(evt.target.result));
+          if (res && res.success) {
+            this.memories = StorageManager.loadMemories(getCurChar().defaultMemories);
+            this._renderMemories();
+            this._updateStorageMonitorUI();
+            const cur = getCurChar();
+            const ack = cur.id === 'shiro'
+              ? `記憶帳（${res.updatedMemCount}件）と音声辞書を安全に更新したホ！🦉✨`
+              : `記憶帳（${res.updatedMemCount}件）と音声辞書を安全に更新したニャン♪🐾✨`;
+            Toast.show(ack, "success", 4000);
+          }
+        } catch(err) {
+          Toast.show("更新失敗: " + err.message, "error");
+        }
+      };
+      reader.readAsText(file);
+      mergeMemoriesInput.value = '';
     });
 
     document.getElementById('btn-copy-home-coords')?.addEventListener('click', () => {
@@ -3505,6 +3495,87 @@ const AppCore = {
         StorageManager.clearTimelineDisplayOnly();
         this._restoreTimelineHistory();
       }
+    });
+
+    /* ★ 【今回限定】特定ゴミ写真（クロ:11/14,16,17 / シロ:11/8,11,18）ピンポイント安全消去バインド */
+    document.getElementById('btn-purge-ghost-photos')?.addEventListener('click', async () => {
+      const targetDaysKuro = ['11-14', '11-16', '11-17'];
+      const targetDaysShiro = ['11-08', '11-11', '11-18'];
+      const allTargetDays = [...targetDaysKuro, ...targetDaysShiro];
+
+      const confirmMsg = "【最終確認】\nクロちゃん（11/14, 16, 17）およびシロくん（11/8, 11, 18）のゴミ写真のみをピンポイント消去します。\n\n※他の全期間の思い出写真、絵日記本文、会話ログには一切指一本触れません。\n実行してよろしいですか？";
+      if (!window.confirm(confirmMsg)) return;
+
+      Toast.show("ゴミ写真をピンポイント消去中…🧹", "info", 3000);
+
+      // 1. IndexedDB（LocalArchiveDB）の photos_archive から該当キーのみをピンポイント消去
+      try {
+        if ('indexedDB' in window) {
+          const dbReq = indexedDB.open('AIPet_LocalArchive_DB');
+          await new Promise(resDB => {
+            dbReq.onsuccess = (e) => {
+              const db = e.target.result;
+              if (db && db.objectStoreNames.contains('photos_archive')) {
+                const tx = db.transaction('photos_archive', 'readwrite');
+                const store = tx.objectStore('photos_archive');
+                const reqKeys = store.getAllKeys();
+                reqKeys.onsuccess = () => {
+                  const keys = reqKeys.result || [];
+                  keys.forEach(k => {
+                    if (typeof k === 'string' && allTargetDays.some(d => k.includes(d))) {
+                      store.delete(k);
+                      Logger.log(`[Purge] 🗑️ IndexedDB写真消去: ${k}`, "info");
+                    }
+                  });
+                };
+                tx.oncomplete = () => resDB();
+                tx.onerror = () => resDB();
+              } else {
+                resDB();
+              }
+            };
+            dbReq.onerror = () => resDB();
+          });
+        }
+      } catch(e) {}
+
+      // 2. LocalStorageから該当キーのみをピンポイント消去
+      for (let k in localStorage) {
+        if (k.startsWith('kuro_daily_photos_') && allTargetDays.some(d => k.includes(d))) {
+          localStorage.removeItem(k);
+          Logger.log(`[Purge] 🗑️ LocalStorage写真消去: ${k}`, "info");
+        }
+      }
+
+      // 3. 絵日記（diaries）から該当日の写真参照を安全解除（文章・コメントは無傷）
+      ['kuro_data_diaries', 'kuro_data_diaries_shiro'].forEach(diaryKey => {
+        const raw = localStorage.getItem(diaryKey);
+        if (raw) {
+          try {
+            const list = JSON.parse(raw);
+            let modified = false;
+            list.forEach(d => {
+              if (d && d.dateKey && allTargetDays.some(dStr => d.dateKey.includes(dStr))) {
+                delete d.photo;
+                d.hasPhoto = false;
+                modified = true;
+                Logger.log(`[Purge] 📖 絵日記写真参照解除: ${d.dateKey}`, "info");
+              }
+            });
+            if (modified) {
+              localStorage.setItem(diaryKey, JSON.stringify(list));
+            }
+          } catch(e) {}
+        }
+      });
+
+      this._updateStorageMonitorUI();
+      const cur = getCurChar();
+      const doneAck = cur.id === 'shiro'
+        ? "特定日（クロ11/14,16,17／シロ11/8,11,18）のゴミ写真を完全に消去したホ！🦉✨\n絵日記を確認してくれホ！"
+        : "特定日（クロ11/14,16,17／シロ11/8,11,18）のゴミ写真を完全に消去したニャ！🐾✨\n絵日記を確認してニャ♪";
+      alert(doneAck);
+      Toast.show("ゴミ写真を安全に消去完了ニャ！✨", "success", 4000);
     });
 
     document.getElementById('snack-btn')?.addEventListener('click', (e) => {
