@@ -1,4 +1,4 @@
-// [バージョン一元管理 代表ファイル] 作業版 Rev.20
+// [バージョン一元管理 代表ファイル v1.6.5] 作業版 Rev.21
 /* ==========================================================================
    AIペット システムバージョン管理 (version.js)
    - システム全体のバージョン番号を一元管理する代表ファイル
@@ -7,9 +7,14 @@
    ========================================================================== */
 
 const VersionManager = {
-  current: "v1.6.4",
+  current: "v1.6.5",
   releaseDate: "2026-12-05",
   history: [
+    {
+      version: "v1.6.5",
+      date: "2026-12-05",
+      description: "基盤およびアプリエンジンの完全責務分離（storage_engine, io_engine, avatar_renderer, ai_thought, app.js）。スクリプトローダー依存解決、おやつ・スキンシップ・挨拶のキャラクタープラグイン委譲（ポリモーフィズム純化）。"
+    },
     {
       version: "v1.6.4",
       date: "2026-12-05",
@@ -54,11 +59,6 @@ const VersionManager = {
       ver: "v1.5.0",
       date: "2026-11-30",
       desc: "会社（職場）GPS拠点判定、電車・車高速移動検知、自発おしゃべり動的シチュエーション生成、マナーモード消音連携。"
-    },
-    {
-      ver: "v1.4.1",
-      date: "2026-11-27",
-      desc: "絵日記写真集計正常化、会話ログスキーマ純化、起動時ゴミ清掃v5、完全独立バックアップ実装。"
     }
   ],
 
@@ -81,7 +81,7 @@ const VersionManager = {
       historyContainer.innerHTML = this.history.map(item => `
         <div class="version-history-row">
           <div class="version-history-meta">
-            <span class="version-tag-pill ${item.version === 'v1.6.4' ? 'major' : 'feature'}">${item.version || item.ver}</span>
+            <span class="version-tag-pill ${item.version === 'v1.6.5' ? 'major' : 'feature'}">${item.version || item.ver}</span>
             <span class="version-date-text">${item.date}</span>
           </div>
           <div class="version-changes-text">${item.description || item.desc}</div>
