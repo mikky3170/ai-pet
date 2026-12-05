@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.19] STEP 2 スマホ日記帳内タブ切替（絵日記／会話ログ）・IndexedDB過去ログ透過閲覧 -->
+<!-- [稼働Ver 作業版 Rev.21] 写真直近3日ハイブリッド退避・記憶帳単体マージ読込・完全バックアップ1本化・【今回限定】特定写真ゴミピンポイント消去ボタン追加 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.6.2_rev19">
+  <link rel="stylesheet" href="style.css?v=v1.6.3_rev21">
 </head>
 <body>
 
@@ -46,7 +46,7 @@
           </div>
         </div>
 
-        <!-- 中央：状態がひと目でわかるステータスバッジ（本来のクリアな中央配置） -->
+        <!-- 中央：状態がひと目でわかるステータスバッジ -->
         <div id="status-badge-container">
           <span id="status-text" class="status-hearing">👂 聴いてるニャ♪</span>
         </div>
@@ -65,7 +65,7 @@
 
       <div id="chat-timeline"></div>
 
-      <!-- 文字入力時に画面横幅いっぱいに超ワイド展開する入力トレイ（見せ方B） -->
+      <!-- 文字入力時に画面横幅いっぱいに超ワイド展開する入力トレイ -->
       <div id="full-text-input-bar" class="full-text-input-bar">
         <button type="button" class="btn-close-input-tray" id="btn-close-text-input" title="入力を閉じる">✕</button>
         <input type="text" id="chat-text-input" placeholder="文字でお話しするニャ…（Enterで送信）" autocomplete="off">
@@ -162,7 +162,7 @@
           <span id="snack-btn-icon">🐟</span><span id="snack-btn-text">おやつ</span>
         </button>
 
-        <!-- ★ 通常時に右下に小さく浮かぶキーボード起動ボタン -->
+        <!-- 通常時に右下に小さく浮かぶキーボード起動ボタン -->
         <button type="button" class="btn-open-keyboard-floating" id="btn-open-text-input" title="文字でお話しするニャ！">
           <span>⌨️</span>
         </button>
@@ -210,7 +210,7 @@
           <span>📖</span>
           <span id="studio-top-title-text">思い出絵日記アルバム</span>
         </div>
-        <!-- ★ STEP 2: 絵日記 ⇔ 会話ログ ワンタップ切替カプセルタブ -->
+        <!-- 絵日記 ⇔ 会話ログ ワンタップ切替カプセルタブ -->
         <div class="studio-tab-bar" id="studio-tab-bar">
           <button type="button" class="studio-tab-btn is-active" id="tab-btn-diary" data-tab="diary">📖 絵日記</button>
           <button type="button" class="studio-tab-btn" id="tab-btn-chat" data-tab="chat">💬 会話ログ</button>
@@ -247,7 +247,7 @@
     </div>
   </div>
 
-  <!-- ★ インカメラお顔登録モーダル（家族・お友達・同僚） -->
+  <!-- インカメラお顔登録モーダル（家族・お友達・同僚） -->
   <div id="face-register-modal">
     <div class="face-reg-window">
       <div class="face-reg-header">
@@ -402,7 +402,7 @@
           <div class="manual-notice-card" style="background:#fff1f2; border:1.5px solid #fecdd3; border-radius:12px; padding:10px 12px; margin:8px 0 12px 0;">
             <div style="font-weight:900; color:#e11d48; font-size:12px; margin-bottom:4px;">⚠️ ネット調べもの・リアルタイム最新情報についてのご注意</div>
             <div style="font-size:11px; color:#9f1239; line-height:1.5;">
-              ・<b>ネット調べもの・映画・一般的な解説</b>：おてつだいモードで「〜を調べて」「ネット検索して」と指示した内容は、Gemini連携AIの知識ベースでその場ですぐに解説します。※知識は約半年ほど前までのデータとなるため、現在上映中の最新作や直近の出来事は「ここ半年間のネットは見れてないニャ（ホ）」とお答えする場合があります。<br>
+              ・<b>ネット調べもの・映画・一般的な解説</b>：おてつだいモードで「〜を調べて」「ネット検索して」と指示した内容は、Gemini連携AIの知識ベースでその場ですぐに解説します。<br>
               ・<b>最新のお店・場所・今朝のニュース</b>：クロちゃん・ホウ博士が対話の最後に出してくれる<b>【Googleマップ】や【Googleニュース】のカードリンク</b>を押すことで、現在営業中の最新の実在店舗や最新記事一覧を1タップで直接ご確認いただけます🐾
             </div>
           </div>
@@ -427,49 +427,47 @@
             ・<b>これなんだ？（もの当てクイズ）</b>：「これなんだ？」「これ何？」「これ何でしょう」「これ当てて」（ペンやお菓子、マグカップ、メガネなどをカメラにかざすと、AIがじーっと見て何であるかをズバリ当ててくれます！）<br>
             ・<b>服装チェック＆表情パトロール</b>：「今日の服どう？」「似合ってる？」「私、疲れて見える？」「笑顔見て！」（服装のカラーや似合い度を褒めたり、疲れたお顔をよしよしと優しく癒やしてくれます♪）<br>
             ・<b>しりとり</b>：「しりとりしよ！」「しりとり」（途中で雑談を挟んだり、「これでどう？」「犬」など漢字混じりでもAIが自然に判断して楽しく続きます♪）<br>
-            ・<b>なぞなぞ・クイズ</b>：「なぞなぞ出して」「クイズしよ」（「パンダ」「ピーターパン」のような柔軟なトンチ・別解も大正解として認めてくれます！「もう一回言って」にも対応♪）<br>
+            ・<b>なぞなぞ・クイズ</b>：「なぞなぞ出して」「クイズしよ」（「パンダ」「ピーターパン」のような柔軟なトンチ・別解も大正解として認めてくれます！）<br>
             ・<b>お散歩ミッション</b>：「お散歩ミッションちょうだい！」「探検しよ」（見つけたら📷写真で見せてニャ！）<br>
             ・<b>肉球うらない・星占い</b>：「今日の運勢は？」「占って」「ラッキーアイテムは？」<br>
             ・<b>現在地の確認</b>：「いまどこ？」「ここどこ？」（歩行中でも即座にGPS測位！）<br>
-            ・<b>一般的な質問</b>：「〜〜ってどんな意味？」「オムライスの作り方は？」（AIが自分の言葉でじっくり解説します！）<br>
+            ・<b>一般的な質問</b>：「〜〜ってどんな意味？」「オムライスの作り方は？」<br>
             ・<b>日常会話・夜更かし</b>：「何してる？」「おはよう」「おやすみ」
           </div>
 
           <div style="font-weight:900; color:#0284c7; margin-top:3px;">②【👓 おてつだいモード】（案内・散策コンシェルジュ）</div>
           <div class="manual-kw-box">
-            ・<b>お店・場所探し（マップ検索）</b>：「近くのラーメン探して」「ホルモンの店どこ？」「休憩できるカフェ探して」（どんな店が良いか好みを素早く絞り込み、条件が固まった最後の1回だけGoogleマップ一覧ボタンを発行します！）<br>
-            ・<b>最新ニュース</b>：「最新ニュース教えて」「大谷翔平の速報見せて」「経済ニュース」（ジャンルを確認し、Googleニュース最新記事一覧カードを発行します！）<br>
-            ・<b>映画・ネット調べもの</b>：「ゴジラ-1.0について調べて」「量子力学って何？ネット検索して」（口先だけでなく、AIがその場で1文目からしっかり具体的内容を解説します！）<br>
+            ・<b>お店・場所探し（マップ検索）</b>：「近くのラーメン探して」「ホルモンの店どこ？」「休憩できるカフェ探して」（好みを素早く絞り込み、Googleマップ一覧ボタンを発行します！）<br>
+            ・<b>最新ニュース</b>：「最新ニュース教えて」「大谷翔平の速報見せて」「経済ニュース」（Googleニュース最新記事一覧カードを発行します！）<br>
+            ・<b>映画・ネット調べもの</b>：「ゴジラ-1.0について調べて」「量子力学って何？ネット検索して」（AIがその場で1文目から具体的内容を解説します！）
           </div>
 
           <div class="manual-sec-title">🎨 新・4大背景テーマ</div>
-          <div>設定画面から【🌸 ノーマル（サクラピンク）】【🌙 ナイトダーク】【🍃 フォレストミント】【🍊 キャンディポップ】をお好みで選べるニャ！透過ペットがどのお部屋でも美しく引き立ちます！</div>
+          <div>設定画面から【🌸 ノーマル（サクラピンク）】【🌙 ナイトダーク】【🍃 フォレストミント】【🍊 キャンディポップ】をお好みで選べるニャ！</div>
 
           <div class="manual-sec-title">📱 画面の向きと空中くるりん着地</div>
-          <div>スマホやタブレットを横向きに寝かせると、ボタンがサッと道をあけて、ペットが空中で身をひるがえして「くるりんっ♪トンッ！」と華麗に着地します！足元にキラキラ肉球が弾けて、最新のお話しへ自動でシュッと移動します🐾</div>
+          <div>端末を横向きに寝かせると、ペットが空中で身をひるがえして華麗に着地します！足元にキラキラ肉球が弾けて、最新のお話しへ自動でシュッと移動します🐾</div>
 
-          <div class="manual-sec-title">📷 写真を見せる ＆ 思い出写真（12枚上限と個別整理）</div>
-          <div>下の「📷 写真」ボタンを押すと、スマホのカメラで撮った写真やアルバムの写真をペットに見せられます！今日撮った写真の中から、日記の内容に一番ぴったりのベストショットをAIが選んで絵日記に飾ります♪<br>
-          ・<b>左右2分割アルバム</b>：写真がある日は、左にメイン写真、右側に今日撮ったスナップ写真（最大12枚）が並びます。タップで切替や全画面拡大ができます。<br>
-          ・<b>写真がない日のスケッチ</b>：写真を撮らなかった日は、クロちゃんやシロくんが一生懸命描いた可愛い手描きスケッチイラストが飾られます！<br>
-          ・<b>写真の個別整理</b>：スナップ写真の右上の【✕】ボタンを押すと、不要な写真だけを選んで1枚ずつ削除できます。</div>
+          <div class="manual-sec-title">📷 写真を見せる ＆ 思い出写真（直近3日自動保持）</div>
+          <div>下の「📷 写真」ボタンを押すと、スマホのカメラで撮った写真やアルバムの写真をペットに見せられます！直近3日分の写真はLocalStorageで高速表示され、それ以前の写真はスマホ内IndexedDBへ自動退避されるため容量パンクの心配がありません。<br>
+          ・<b>左右2分割アルバム</b>：写真がある日は、左にメイン写真、右側に今日撮ったスナップ写真（最大12枚）が並びます。<br>
+          ・<b>写真がない日のスケッチ</b>：写真を撮らなかった日は、可愛い手描きスケッチイラストが飾られます！<br>
+          ・<b>写真の個別整理</b>：スナップ写真の右上の【✕】ボタンを押すと、不要な写真を1枚ずつ削除できます。</div>
 
           <div class="manual-sec-title">📖 絵日記の仕様と生活リズム</div>
           <div>
             ・<b>夜20:00以降のご案内</b>：夜20:00を過ぎると「今日の日記をまとめるニャ！」ボタンが出現します。<br>
-            ・<b>夜の会話自動追記</b>：夕方に日記を書いた後、夜や深夜にお話しした内容もその日の日記にしっかり追加・反映されます！<br>
-            ・<b>対面観察の絵日記反映</b>：昼間にお顔を見たり服装チェックをした日は、夜の絵日記のひとこと欄に「今日のおやびんは素敵な青いシャツを着ていて笑顔だったニャ♪」と思い出が自動で記録されます！<br>
-            ・<b>朝4:00の生活日切り替え</b>：アプリを開いたまま朝4:00を迎えても、自動で新しい今日へ切り替わり、昨日の日記を美しくまとめ直します。<br>
-            ・<b>シームレスな朗読</b>：上の「📖 日記帳」を開いて「🔊 読むホ♪（読むニャ♪）」を押すと、本文の中身だけをスラスラ滑らかに朗読してくれます！
+            ・<b>夜の会話自動追記</b>：夕方に日記を書いた後、夜にお話しした内容もその日の日記にしっかり追加・反映されます！<br>
+            ・<b>対面観察の絵日記反映</b>：昼間にお顔を見たり服装チェックをした日は、夜の絵日記のひとこと欄に温かく思い出が記録されます！<br>
+            ・<b>朝4:00の生活日切り替え</b>：アプリを開いたまま朝4:00を迎えても、自動で新しい今日へ切り替わり、昨日の日記を美しくまとめ直します。
           </div>
 
           <div class="manual-sec-title">✨ 変身・🐟 おやつ・なでなで・⏱️ タイマー・↩️ とりけし</div>
           <div>
-            ・<b>✨ 変身</b>：右下の「変身」ボタンを押すと、リアル写真と手描きイラストの姿が煙と共に瞬時に入れ替わります！<br>
-            ・<b>🐟 おやつ と なでなで</b>：左下の「おやつ」でちゅ〜るや木の実を食べるニャ（3回連続で極楽ゴロゴロ♪）。画面をタップすると喉を鳴らしたり羽をパタパタして喜びます！<br>
-            ・<b>⏱️ タイマー</b>：「3分測って」「1分半タイマー」と言うと、左に砂時計付きタイマーが作動します！<br>
-            ・<b>↩️ とりけし</b>：マイクの誤認識でおかしな言葉を聞き取って考え始めてしまった時や、お話し中に押すと、今の発言をきれいに取り消して巻き戻せます！<br>
-            ・<b>🟢 会話中 / 🛑 お休み中</b>：会話をお休みしたい時は「会話中（緑）」ボタンを押してニャ。
+            ・<b>✨ 変身</b>：右下の「変身」ボタンで、リアル写真と手描きイラストの姿が煙と共に瞬時に入れ替わります！<br>
+            ・<b>🐟 おやつ と なでなで</b>：左下の「おやつ」でちゅ〜るや木の実を食べるニャ（3回連続で極楽ゴロゴロ♪）。画面タップで喜びに喉を鳴らします！<br>
+            ・<b>⏱️ タイマー</b>：「3分測って」「1分半タイマー」で砂時計付きタイマーが作動します！<br>
+            ・<b>↩️ とりけし</b>：マイクの誤認識や言い直したい時に押すと、今の発言をきれいに取り消して巻き戻せます！
           </div>
         </div>
       </details>
@@ -597,27 +595,31 @@
           <span>データ安心バックアップ（ファイル管理）</span>
         </div>
         <div class="pc-sync-desc">
-          日記、日別スナップ写真（最大12枚）、全会話ログ、かぞく・お友達・同僚のお顔帳をいつでもファイルに保存・完全復元できます！
+          日記、日別写真、全会話ログ、かぞく・お友達・同僚のお顔帳をいつでも1本のファイルに保存・完全復元できます！PCで推敲した記憶帳・辞書のみの安全更新にも対応しています。
         </div>
         <div class="pc-sync-btn-row">
-          <button type="button" class="btn-download-backup" id="btn-download-backup">📁 ファイル保存</button>
-          <button type="button" class="btn-trigger-restore" id="btn-trigger-restore">📁 ファイル読込</button>
+          <button type="button" class="btn-download-backup" id="btn-download-backup" title="全期間の会話・写真・日記・記憶・設定を1本の完全バックアップとして保存">📁 ファイル保存</button>
+          <button type="button" class="btn-trigger-restore" id="btn-trigger-restore" title="機種変や端末初期化時に全データを復元">📁 完全復元読込</button>
           <input type="file" id="file-input-restore" accept=".json" style="display:none;">
         </div>
 
-        <button type="button" class="btn-deep-clean-storage" id="btn-deep-clean-storage" title="原本バックアップを自動保存した上で、スマホ内写真を安全に3〜5KBへスリム化し容量を激減させます！">
-          <span>🧹</span><span>写真ストレージ安全お掃除（自動保存付き・3〜5KB化）</span>
-        </button>
+        <div style="margin-top:8px;">
+          <!-- 記憶帳・辞書のみの安全マージ更新ボタン -->
+          <button type="button" class="btn-trigger-merge-memories" id="btn-trigger-merge-memories" style="width:100%; background:linear-gradient(135deg, #fdf2f8, #fce7f3); border:1.5px solid #f472b6; color:#be185d; padding:10px 14px; border-radius:12px; font-size:12px; font-weight:900; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; box-shadow:0 2px 6px rgba(244,114,182,0.2);">
+            <span>📌</span><span>記憶帳・辞書の更新読込（会話や写真を壊さず更新）</span>
+          </button>
+          <input type="file" id="file-input-merge-memories" accept=".json" style="display:none;">
+        </div>
 
         <div class="storage-monitor-box">
           <div class="storage-monitor-header">
-            <span>📊 ストレージ使用量（思い出の引き出し）:</span>
+            <span>📊 ストレージ使用量（直近ハイブリッド管理中）:</span>
             <span id="storage-status-pill" style="font-size:11px; color:#15803d; font-weight:800;">快適ニャ🐾</span>
           </div>
 
           <div class="storage-bar-track" id="storage-bar-track">
-            <div class="storage-seg seg-photo" id="bar-seg-photo" style="width: 0%;" title="写真データ"></div>
-            <div class="storage-seg seg-chat" id="bar-seg-chat" style="width: 0%;" title="お話しログ"></div>
+            <div class="storage-seg seg-photo" id="bar-seg-photo" style="width: 0%;" title="写真データ（直近3日）"></div>
+            <div class="storage-seg seg-chat" id="bar-seg-chat" style="width: 0%;" title="お話しログ（直近14日）"></div>
             <div class="storage-seg seg-meta" id="bar-seg-meta" style="width: 0%;" title="記憶・設定"></div>
           </div>
 
@@ -655,6 +657,11 @@
       <div class="form-group">
         <label>画面表示の整理:</label>
         <button type="button" class="btn-clear-timeline" id="btn-clear-chat-display">🧹 画面の会話表示をクリア（お掃除）</button>
+
+        <!-- ★ 今回限定：クロ・シロの特定ゴミ写真ピンポイント安全消去ボタン -->
+        <button type="button" class="btn-clear-timeline" id="btn-purge-ghost-photos" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#ffffff; border:none; margin-top:10px; font-weight:900; box-shadow:0 3px 10px rgba(239, 68, 68, 0.35);">
+          🧹 【今回限定】特定ゴミ写真の安全消去（クロ:11/14,16,17 / シロ:11/8,11,18）
+        </button>
       </div>
 
       <div class="setting-section-header">📜 バージョン更新履歴（最新10件）</div>
