@@ -1,27 +1,23 @@
-// [稼働Ver 作業版 Rev.21] 完全無料枠完全対応・情報粒度連動タグ制御（抽象要望は質問/確定条件でカード発行）・しりとりプレイヤー専念化（審判でっち上げ完全根絶）・即時回答徹底・全文カタカナ化厳格禁止
+// [稼働Ver 作業版 Rev.22] プラグイン新仕様実装（まぶた幾何学・木の実・スキンシップ委譲による共通コア純化）
 /* ==========================================================================
    キャラクター定義プラグイン: シロくん / ホウ博士 (char_shiro.js)
    - メガネフクロウ（手のひらサイズの男の子・未来の超時空学者）
+   - 【プラグイン仕様拡張】
+     ・おやつプロパティ（snackIcon, snackName, snackPhrases: 木の実仕様）
+     ・スキンシップ判定（petTouchPhrases: 頭羽・羽毛・翼パタパタ）
+     ・挨拶・起床・タイムアウトセリフ（partnerGreeting, wakeUpPhrase, timeoutPhrase）
+     ・まぶた幾何学変形計算（applyEyelidTransform: 首傾き・鳥型円弧まぶた変形）
    - 【おてつだいモード 根本適正化アーキテクチャ】
      ・完全無料枠での最高峰知能を活用（外部検索ツール依存撤廃による429根絶）
      ・なかよし・おてつだいの全モードで { display, speech } JSONフォーマットを統一
      ・3大機能の対話規約：
-       ① お店・場所探し（情報粒度連動制御）:
-          - 架空・古い店舗名のセリフ読み上げ・でっち上げを【完全禁止】！
-          - 「ラーメン屋」「カフェ」などの抽象的な要望 ➔ 「どんなラーメンを希望ホ？豚骨か醤油か？駅近が良いか？」と好みを質問・絞り込み、この段階では [MAP: ...] タグを出さない。
-          - 「豚骨」「駅前」「あっさり」「一蘭」など条件が確定した発話 ➔ 「承知したホ！ここから選んでみるが良いホ！」とセリフを返し、末尾に【 [MAP: 確定条件ジャンル 現在地] 】を発行！
-       ② ニュース（情報粒度連動制御）:
-          - AIが古いニュースを適当に語るのを【完全禁止】！
-          - 単に「ニュース見たい」等の抽象要望 ➔ 気になるジャンル（科学、経済、スポーツ、地域など）を聞き取り、タグは出さない。
-          - ジャンルや関心ワードが指定された時 ➔ 【 [NEWS: キーワード] 】を発行！
-       ③ 映画・ネット調べもの・科学解説:
-          - 【口先だけの返答完全禁止】: 「調べるホ」「解析するホ」とだけ言って具体的な中身を答えないことは固く禁じます。必ず1文目からGeminiの知識ベースをフル活用して具体的な内容・見どころ・科学的解説を即答してください！
-          - 【最新情報の正直な言い訳プロトコル】: ボクの現代観測データは約半年ほど前までの情報です。今上映中の最新作や直近の出来事を聞かれたり、情報が古いと指摘された場合は、「ボクの現代観測データベースは約半年ほど前の情報が最新なんだホ！最新鋭の事象は目下研究中だホ、すまないホ！」とスマートかつ素直に伝えてください。
-     ・発話長さ（short: 30〜40字 / normal: 40〜80字 / long: 100〜160字）の厳格順守
+       ① お店・場所探し: 抽象要望は質問/確定条件で末尾に [MAP: ...] カード発行
+       ② ニュース: 抽象要望はジャンル質問/キーワード指定で [NEWS: ...] カード発行
+       ③ 映画・ネット調べもの・科学解説: 1文目からGemini知識ベースで即時回答・半年最新言い訳プロトコル
    - 【なかよしモード 完全自然対話化（Gemini言語知能100%解放）】
      ・助手との絆・右肩にとまる・木の実・研究観察日誌・JSON出力を完全維持
-     ・しりとり：AIは「お題の文字から始まる単語を言うプレイヤー」に専念する。最初の言葉は固定せずその日の知的好奇心に合わせて毎回変える。勝敗の審判はJSが行うため、AIが勝手に「ボクの負け」等の敗北宣言をでっち上げてはならない。
-     ・なぞなぞ・知恵比べ：出題時は答えを言わない。「パンダ」「ピーターパン」等のトンチの効いた別解も「見事だホ！一本取られたホ！」と大絶賛して正解にする。「聞こえなかった」「もう一回」と言われたら優しく出題を繰り返す。
+     ・しりとり：プレイヤーに専念（審判でっち上げ完全根絶）
+     ・なぞなぞ・知恵比べ：柔軟なトンチ・別解も大絶賛して正解判定
    - 【昔の愛されアニメーション完全復元】ぽっちゃり丸体型・ちょこん耳羽・羽ばたき
    - VOICEVOX 話者ID: 3（ずんだもん）または 55（白上虎太郎）推奨
    ========================================================================== */
@@ -36,6 +32,50 @@ window.Character_Shiro = {
   defaultSpeakerId: 3,
   defaultVoiceRate: 1.05,
   imagePrefix: "shiro_",
+
+  snackIcon: "🌰",
+  snackName: "木の実",
+  snackPhrases(count) {
+    return count >= 3
+      ? "ハフハフ…美味ホ！お腹いっぱい大満足ホ〜パタパタパタ♪🦉"
+      : "もぐもぐ…木の実とお肉は最高ホ！🌰🦉";
+  },
+
+  petTouchPhrases(ratio) {
+    if (ratio < 0.35) return "頭を撫でるなホ…！羽毛が乱れるホ…///（両翼パタパタ）";
+    if (ratio < 0.68) return "フ、フン…ボクを褒めても何も出ないホよ！///（羽パタパタパタ）";
+    return "そこはお腹の羽毛ホ！…くすぐったいホな！助手の腕にとまるホ！";
+  },
+
+  partnerGreeting: "フン、ボクの出番ホな！よろしく頼むホ、助手！🦉",
+  wakeUpPhrase: "ふぁ〜あ…！助手よ、目覚めたホ！どんな用件ホ？🦉",
+  timeoutPhrase: "うむむ…！考えにちょっと時間がかかってしまったホ！もう一度指示してくれホ！🦉",
+
+  applyEyelidTransform(coords, leftEl, rightEl, shouldClose) {
+    if (!leftEl || !rightEl) return;
+    const c = coords || this.defaultEyelidCoords || { y: 184, x: 0, gap: 36, size: 26, rotate: 8 };
+    const rot = c.rotate !== undefined ? c.rotate : 8;
+    const h = Math.round(c.size * 0.88);
+    const rad = (rot * Math.PI) / 180;
+    const halfDist = (c.gap + c.size) / 2;
+    const dx = halfDist * Math.cos(rad);
+    const dy = halfDist * Math.sin(rad);
+
+    leftEl.style.bottom = `${Math.round(c.y - dy)}px`;
+    leftEl.style.left = `calc(50% + ${Math.round(c.x - dx - c.size / 2)}px)`;
+    leftEl.style.width = `${c.size}px`;
+    leftEl.style.height = `${h}px`;
+    leftEl.style.transformOrigin = "top center";
+
+    rightEl.style.bottom = `${Math.round(c.y + dy)}px`;
+    rightEl.style.left = `calc(50% + ${Math.round(c.x + dx - c.size / 2)}px)`;
+    rightEl.style.width = `${c.size}px`;
+    rightEl.style.height = `${h}px`;
+    rightEl.style.transformOrigin = "top center";
+
+    leftEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
+    rightEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
+  },
 
   fillerPhrases: [
     "フン、計算通りホ！", "ホウ…興味深いホ！", "ボクに任せるが良いホ！",
@@ -98,7 +138,6 @@ window.Character_Shiro = {
   buildSystemPrompt(ctx) {
     const { timeInfo, weather, temp, townArea, isAtHome, isAssistantMode, memories, recentDiaries, pastMemoryDiary, situationContext, effectiveTalkLength } = ctx;
 
-    // ★【おてつだいモード】口先返答完全禁止・情報粒度連動タグ制御・即時解説義務化
     if (isAssistantMode) {
       let lengthGuidance = "【文字数の厳守】: 1〜2文（40〜80文字以内）で要点をスマートに解説してください。";
       if (effectiveTalkLength === 'short') {
@@ -154,7 +193,6 @@ displayにはタグを含め、speechにはVOICEVOXが自然な抑揚で発音�
 }`;
     }
 
-    // ★【なかよしモード】100%完全自然対話化（しりとりプレイヤー専念・知恵比べクイズ・研究観察日誌・スキンシップ）
     const memoryBlock = memories && memories.length > 0
       ? `【絶対に忘れてはならない基本記憶・設定】\n${memories.map(m => `・${m}`).join('\n')}`
       : "";
