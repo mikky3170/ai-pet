@@ -1,16 +1,19 @@
-// [稼働Ver 作業版 Rev.39] STEP 2 スマホ内IndexedDB過去ログ透過取得・バックアップ全期間会話合流・写真プール1元管理
+
+// [作業版 Rev.40] 写真直近3日ハイブリッド退避・記憶帳単体マージ読込・完全バックアップ1本化
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
-   - 【写真ライフサイクル1元管理】写真は日別プール（daily_photos）のみに保管。絵日記（diaries）へのBase64二重保持を完全根絶しデータサイズを極小化
-   - 【スマホ内IndexedDB自動退避 ＆ 透過取得（LocalArchiveDB）】LocalStorageには直近14日のみ保持し、15日超過の過去ログはスマホ内IndexedDB（AIPet_LocalArchive_DB）へ自動退避。日記帳やバックアップ時は透過的に全期間を非同期取得
+   - 【写真ライフサイクル1元管理】写真は日別プール（daily_photos）のみに保管。絵日記（diaries）へのBase64二重保持を完全根絶
+   - 【直近3日ハイブリッド写真退避 ＆ 14日会話ログ退避（LocalArchiveDB）】
+     - LocalStorageには写真は直近3日分（今日・昨日・一昨日）、会話ログは直近14日のみ保持
+     - 超過した写真および過去ログはスマホ内巨大IndexedDBへ安全2フェーズで自動退避し、LocalStorageを常時1.5MB以下に維持
+     - 日記帳閲覧・完全バックアップ出力時は透過的に全期間を非同期合流
+   - 【記憶帳・音声辞書 単体安全マージ読込】PCで編集した記憶帳・辞書のみを受け取り、会話や写真に一切触れず安全更新
    - 【インカメラ無音認識（CameraProvider）】WebRTCによる完全無音ビデオストリームキャプチャ
-   - 【かぞく・お友達・同僚のお顔名簿】家族（family）、お友達（friend）、同僚（colleague）の3大区分による顔写真・名前・間柄の超軽量管理
-   - 【自然息継ぎ（ブレス）】AIの自然な句読点（、。！？）をそのままVOICEVOXに投入して滑らかで愛らしい抑揚と息継ぎを両立
-   - 【全ひらがな表示防止二重防護壁】display に誤って漢字ゼロの長文ひらがなが混入した場合の自己修復＆読み仮名行パージ強化
-   - 【会社（職場）GPS判定】自宅（150m以内）に加え、会社拠点（200m以内）の滞在判定（isAtWork）をリアルタイム判定
-   - 【移動中速度センサー】時速15km/h以上で電車・車移動中（isMovingFast）を自動検知
-   - 【マナーモード（消音）対応】isMuted時はVOICEVOX通信をスキップし文字数タイマーでアニメーションを完全同期
+   - 【かぞく・お友達・同僚のお顔名簿】3大区分による顔写真・名前・間柄の超軽量管理
+   - 【自然息継ぎ（ブレス）】AIの自然な句読点をそのままVOICEVOXに投入して滑らかな抑揚を両立
+   - 【会社GPS判定 ＆ 速度センサー】職場滞在（isAtWork）および高速移動（isMovingFast）を自動検知
+   - 【消音マナーモード対応】isMuted時はVOICEVOX通信をスキップし文字表示タイマーで完全同期
    - Gemini連携モデル完全固定（gemini-3.5-flash-lite / gemini-flash-lite-latest）
    ========================================================================== */
 
@@ -55,12 +58,8 @@ const TextFormatter = {
       }
     }
 
-    if (!display) {
-      display = t;
-    }
-    if (!speech) {
-      speech = display;
-    }
+    if (!display) display = t;
+    if (!speech) speech = display;
 
     display = this.formatDisplayText(display);
     const cur = getCurChar();
@@ -97,9 +96,7 @@ const TextFormatter = {
         const line = lines[i];
         const hasKanji = /[\u4e00-\u9faf]/.test(line);
         const isPureHira = /^[\u3041-\u3096\s、。！？!?ー・]+$/.test(line);
-        if (i > 0 && !hasKanji && isPureHira && line.length >= 8) {
-          continue;
-        }
+        if (i > 0 && !hasKanji && isPureHira && line.length >= 8) continue;
         filteredLines.push(line);
       }
       t = filteredLines.join('\n');
@@ -255,14 +252,13 @@ window.Logger = Logger;
 
 /* ==========================================================================
    MODULE 0.3: スマホ内IndexedDB自動退避エンジン（LocalArchiveDB）
-   - LocalStorage（上限5MB）には直近14日のみ保持
-   - 15日以上経過した過去ログはスマホ内の巨大IndexedDBへバックグラウンド自動退避
-   - 過去の日記閲覧時やバックアップエクスポート時は透過的に全期間を非同期取得
+   - 会話ログ（直近14日超）および 写真プール（直近3日超）を安全2フェーズ自動退避
    ========================================================================== */
 const LocalArchiveDB = {
   DB_NAME: 'AIPet_LocalArchive_DB',
-  DB_VERSION: 1,
-  STORE_NAME: 'chat_logs_archive',
+  DB_VERSION: 2,
+  STORE_LOGS: 'chat_logs_archive',
+  STORE_PHOTOS: 'photos_archive',
   dbInstance: null,
 
   async open() {
@@ -274,8 +270,11 @@ const LocalArchiveDB = {
         const req = indexedDB.open(this.DB_NAME, this.DB_VERSION);
         req.onupgradeneeded = (e) => {
           const db = e.target.result;
-          if (!db.objectStoreNames.contains(this.STORE_NAME)) {
-            db.createObjectStore(this.STORE_NAME, { keyPath: 'dateKey' });
+          if (!db.objectStoreNames.contains(this.STORE_LOGS)) {
+            db.createObjectStore(this.STORE_LOGS, { keyPath: 'dateKey' });
+          }
+          if (!db.objectStoreNames.contains(this.STORE_PHOTOS)) {
+            db.createObjectStore(this.STORE_PHOTOS, { keyPath: 'dateKey' });
           }
         };
         req.onsuccess = (e) => {
@@ -289,6 +288,7 @@ const LocalArchiveDB = {
     });
   },
 
+  /* --- 会話ログ退避 --- */
   async archiveDailyLogs(dateKey, logs, charId = 'kuro') {
     if (!dateKey || !Array.isArray(logs) || logs.length === 0) return false;
     const db = await this.open();
@@ -296,8 +296,8 @@ const LocalArchiveDB = {
 
     return new Promise((resolve) => {
       try {
-        const tx = db.transaction(this.STORE_NAME, 'readwrite');
-        const store = tx.objectStore(this.STORE_NAME);
+        const tx = db.transaction(this.STORE_LOGS, 'readwrite');
+        const store = tx.objectStore(this.STORE_LOGS);
         const record = {
           dateKey: `${charId}_${dateKey}`,
           rawDateKey: dateKey,
@@ -320,8 +320,8 @@ const LocalArchiveDB = {
 
     return new Promise((resolve) => {
       try {
-        const tx = db.transaction(this.STORE_NAME, 'readonly');
-        const store = tx.objectStore(this.STORE_NAME);
+        const tx = db.transaction(this.STORE_LOGS, 'readonly');
+        const store = tx.objectStore(this.STORE_LOGS);
         const req = store.get(`${charId}_${dateKey}`);
         req.onsuccess = () => resolve(req.result ? req.result.logs : null);
         req.onerror = () => resolve(null);
@@ -337,8 +337,8 @@ const LocalArchiveDB = {
 
     return new Promise((resolve) => {
       try {
-        const tx = db.transaction(this.STORE_NAME, 'readonly');
-        const store = tx.objectStore(this.STORE_NAME);
+        const tx = db.transaction(this.STORE_LOGS, 'readonly');
+        const store = tx.objectStore(this.STORE_LOGS);
         const req = store.getAll();
         req.onsuccess = () => {
           const results = req.result || [];
@@ -358,31 +358,106 @@ const LocalArchiveDB = {
     });
   },
 
-  async sweepOldLogsToArchive() {
+  /* --- 写真プール退避（直近3日ハイブリッド） --- */
+  async archiveDailyPhotos(dateKey, photos, charId = 'kuro') {
+    if (!dateKey || !Array.isArray(photos) || photos.length === 0) return false;
+    const db = await this.open();
+    if (!db) return false;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_PHOTOS, 'readwrite');
+        const store = tx.objectStore(this.STORE_PHOTOS);
+        const record = {
+          dateKey: `${charId}_${dateKey}`,
+          rawDateKey: dateKey,
+          charId: charId,
+          photos: photos,
+          archivedAt: Date.now()
+        };
+        store.put(record);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch(e) {
+        resolve(false);
+      }
+    });
+  },
+
+  async getArchivedDailyPhotos(dateKey, charId = 'kuro') {
+    const db = await this.open();
+    if (!db) return null;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_PHOTOS, 'readonly');
+        const store = tx.objectStore(this.STORE_PHOTOS);
+        const req = store.get(`${charId}_${dateKey}`);
+        req.onsuccess = () => resolve(req.result ? req.result.photos : null);
+        req.onerror = () => resolve(null);
+      } catch(e) {
+        resolve(null);
+      }
+    });
+  },
+
+  async getAllArchivedDailyPhotos(charId = 'kuro') {
+    const db = await this.open();
+    if (!db) return {};
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_PHOTOS, 'readonly');
+        const store = tx.objectStore(this.STORE_PHOTOS);
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const results = req.result || [];
+          const map = {};
+          results.forEach(r => {
+            if (r && r.charId === charId && r.rawDateKey && Array.isArray(r.photos)) {
+              const fullKey = (charId === 'kuro') ? `kuro_daily_photos_${r.rawDateKey}` : `kuro_daily_photos_${charId}_${r.rawDateKey}`;
+              map[fullKey] = r.photos;
+            }
+          });
+          resolve(map);
+        };
+        req.onerror = () => resolve({});
+      } catch(e) {
+        resolve({});
+      }
+    });
+  },
+
+  /* --- 2フェーズ自動退避スイーパー（写真: 4日以前 / 会話: 15日以前） --- */
+  async sweepOldDataToArchive() {
     try {
       const now = new Date();
-      const cutoffTime = now.getTime() - (14 * 24 * 60 * 60 * 1000);
       const allKeys = Object.keys(localStorage);
-      let archivedCount = 0;
+
+      // 1. 写真プール退避（直近3日＝今日・昨日・一昨日はLocalStorage保持、それより前はIndexedDBへ）
+      const photoCutoffTime = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2).getTime();
+      let archivedPhotoCount = 0;
 
       for (const k of allKeys) {
-        if (k.startsWith('kuro_daily_logs_')) {
+        if (k.startsWith('kuro_daily_photos_')) {
           const match = k.match(/(\d{4}-\d{2}-\d{2})$/);
           if (match) {
             const dateStr = match[1];
             const parts = dateStr.split('-').map(Number);
-            const logDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+            const targetDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
 
-            if (logDate < cutoffTime) {
+            if (targetDate < photoCutoffTime) {
               const charId = k.includes('_shiro_') ? 'shiro' : 'kuro';
               const raw = localStorage.getItem(k);
               if (raw) {
-                const logs = JSON.parse(raw);
-                if (Array.isArray(logs) && logs.length > 0) {
-                  const ok = await this.archiveDailyLogs(dateStr, logs, charId);
+                const photos = JSON.parse(raw);
+                if (Array.isArray(photos) && photos.length > 0) {
+                  // Phase 1: IndexedDBへ書き込み
+                  const ok = await this.archiveDailyPhotos(dateStr, photos, charId);
+                  // Phase 2: 成功確認後にLocalStorageから削除
                   if (ok) {
                     localStorage.removeItem(k);
-                    archivedCount++;
+                    archivedPhotoCount++;
                   }
                 } else {
                   localStorage.removeItem(k);
@@ -392,8 +467,45 @@ const LocalArchiveDB = {
           }
         }
       }
-      if (archivedCount > 0) {
-        Logger.log(`[Archive] 📦 14日超過ログ (${archivedCount}日分) をスマホ内IndexedDBへ安全自動退避`, "info");
+
+      if (archivedPhotoCount > 0) {
+        Logger.log(`[Archive] 📷 直近3日超過の写真 (${archivedPhotoCount}日分) をスマホ内IndexedDBへ安全退避`, "info");
+      }
+
+      // 2. 会話ログ退避（直近14日超）
+      const logCutoffTime = now.getTime() - (14 * 24 * 60 * 60 * 1000);
+      let archivedLogCount = 0;
+
+      for (const k of allKeys) {
+        if (k.startsWith('kuro_daily_logs_')) {
+          const match = k.match(/(\d{4}-\d{2}-\d{2})$/);
+          if (match) {
+            const dateStr = match[1];
+            const parts = dateStr.split('-').map(Number);
+            const logDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+
+            if (logDate < logCutoffTime) {
+              const charId = k.includes('_shiro_') ? 'shiro' : 'kuro';
+              const raw = localStorage.getItem(k);
+              if (raw) {
+                const logs = JSON.parse(raw);
+                if (Array.isArray(logs) && logs.length > 0) {
+                  const ok = await this.archiveDailyLogs(dateStr, logs, charId);
+                  if (ok) {
+                    localStorage.removeItem(k);
+                    archivedLogCount++;
+                  }
+                } else {
+                  localStorage.removeItem(k);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (archivedLogCount > 0) {
+        Logger.log(`[Archive] 💬 14日超過ログ (${archivedLogCount}日分) をスマホ内IndexedDBへ安全退避`, "info");
       }
     } catch(err) {
       Logger.log(`[Archive] ⚠️ 退避プロセス待機: ${err.message}`, "warn");
@@ -946,9 +1058,7 @@ class AudioSpeechEngine {
           localBaseUrl = `http://${hn}:50021`;
         }
       }
-      if (!localBaseUrl) {
-        localBaseUrl = 'http://localhost:50021';
-      }
+      if (!localBaseUrl) localBaseUrl = 'http://localhost:50021';
 
       if (localBaseUrl) {
         const localAbortCtrl = new AbortController();
@@ -1853,7 +1963,7 @@ const StorageManager = {
     return pattern.test(promptText);
   },
 
-  /* ★ ストレージ使用量計算（写真プール1元管理・絵日記写真重複排除・正確集計） */
+  /* ★ ストレージ使用量計算（直近3日ハイブリッド管理対応） */
   getStorageUsage() {
     let totalBytes = 0, photoBytes = 0, chatBytes = 0, metaBytes = 0;
     const allKeys = Object.keys(localStorage);
@@ -2004,8 +2114,8 @@ const StorageManager = {
       daily.push(entry);
       localStorage.setItem(dailyKey, JSON.stringify(daily.slice(-1000)));
 
-      // 14日超過ログのIndexedDB自動退避
-      LocalArchiveDB.sweepOldLogsToArchive();
+      // 過去データ（写真・会話ログ）のIndexedDBハイブリッド自動退避
+      LocalArchiveDB.sweepOldDataToArchive();
     } catch(e) {}
   },
 
@@ -2055,7 +2165,7 @@ const StorageManager = {
     return [];
   },
 
-  /* ★ STEP 2: スマホ日記帳内表示用 非同期透過ログ取得（LocalStorage＋IndexedDB透過フォールバック） */
+  /* ★ 日記帳内表示用 非同期透過ログ取得（LocalStorage＋IndexedDB透過合流） */
   async getDailyLogsAsync(lifeDateKey, charId = null) {
     const curId = charId || getCurChar().id;
     const localLogs = this.getDailyLogs(lifeDateKey, curId);
@@ -2069,7 +2179,7 @@ const StorageManager = {
     return [];
   },
 
-  /* ★ 写真の唯一の保存元帳（Single Source of Truth） */
+  /* ★ 写真の保存元帳（直近3日はLocalStorageへ同期保存、4日以前はIndexedDBへ自動退避） */
   addPhotoToDailyPool(photoBase64, userComment = "", customDateKey = null, charId = null) {
     if (!photoBase64) return;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -2091,6 +2201,9 @@ const StorageManager = {
         Logger.log(`[Storage] 写真プール保存完了 (${curId} / ${targetDateKey} / 計:${pool.length}枚)`, "info");
       }
       this.setLastSharedPhoto(photoBase64);
+
+      // 写真とログの自動退避チェック
+      LocalArchiveDB.sweepOldDataToArchive();
     } catch(e) {}
   },
 
@@ -2113,6 +2226,19 @@ const StorageManager = {
       let pool = JSON.parse(localStorage.getItem(key)) || [];
       return pool.filter(p => p && p.dateKey === lifeDateKey);
     } catch(e) { return []; }
+  },
+
+  /* ★ 写真プールの非同期透過取得（LocalStorage直近分 ＋ IndexedDB退避分） */
+  async getDailyPhotoPoolAsync(lifeDateKey, charId = null) {
+    const curId = charId || getCurChar().id;
+    const localPool = this.getDailyPhotoPool(lifeDateKey, curId);
+    if (localPool && localPool.length > 0) return localPool;
+
+    const archived = await LocalArchiveDB.getArchivedDailyPhotos(lifeDateKey, curId);
+    if (archived && Array.isArray(archived) && archived.length > 0) {
+      return archived;
+    }
+    return [];
   },
 
   loadMemories(defaultMemories, charId = null) {
@@ -2274,87 +2400,7 @@ const StorageManager = {
     return list.length > 1 ? list[1] : null;
   },
 
-  /* ★ 写真ストレージ安全お掃除（原本JSON退避後、写真プールの原本を3〜5KBにインプレース縮小） */
-  async executeSafeStorageDeepClean() {
-    Logger.log("[DeepClean] 🧹 写真ストレージ安全お掃除を開始…", "info");
-
-    this.downloadPhotoArchivePackage();
-    await new Promise(r => setTimeout(r, 600));
-
-    const cur = getCurChar();
-    const curId = cur.id;
-    let processedPhotos = 0;
-
-    const allKeys = Object.keys(localStorage);
-    for (const k of allKeys) {
-      const isTargetCharPool = (curId === 'kuro')
-        ? (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_'))
-        : k.startsWith(`kuro_daily_photos_${curId}_`);
-
-      if (isTargetCharPool) {
-        try {
-          const pool = JSON.parse(localStorage.getItem(k)) || [];
-          for (const p of pool) {
-            if (p && p.base64 && p.base64.length > 15000) {
-              p.base64 = await this.compressToSlimThumbnail(p.base64, 200, 0.45);
-              processedPhotos++;
-            }
-          }
-          localStorage.setItem(k, JSON.stringify(pool));
-        } catch(e) {}
-      }
-    }
-
-    const cacheKey = this._getCharSpecificKey(DATA_KEYS.LAST_SHARED_PHOTO, curId);
-    localStorage.removeItem(cacheKey);
-
-    Logger.log(`[DeepClean] ✅ ${cur.name}の写真プールお掃除完了: ${processedPhotos}枚をスリム化`, "success");
-    return true;
-  },
-
-  downloadPhotoArchivePackage() {
-    const cur = getCurChar();
-    const curId = cur.id;
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const ymd = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
-
-    const charDailyPhotos = {};
-    const allKeys = Object.keys(localStorage);
-    for (const k of allKeys) {
-      if (curId === 'kuro') {
-        if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_')) {
-          try { charDailyPhotos[k] = JSON.parse(localStorage.getItem(k)); } catch(e) {}
-        }
-      } else {
-        if (k.startsWith(`kuro_daily_photos_${curId}_`)) {
-          try { charDailyPhotos[k] = JSON.parse(localStorage.getItem(k)); } catch(e) {}
-        }
-      }
-    }
-
-    const pkg = {
-      format: "kuro_photo_archive_v2",
-      characterId: curId,
-      characterName: cur.name,
-      characterTitle: cur.title,
-      ownerCall: cur.ownerCall,
-      exportedAt: now.toLocaleString('ja-JP'),
-      dailyPhotoPools: charDailyPhotos
-    };
-    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `AIペット_${cur.name}_高画質写真アルバム_${ymd}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    Logger.log(`[Backup] 📷 ${cur.name}専用 高画質写真アルバム原本の書き出し完了`, "success");
-  },
-
-  /* ★ STEP 2: 完全バックアップ書き出し（LocalStorage直近分 ＋ IndexedDB退避過去ログを完全合流） */
+  /* ★ 完全バックアップ書き出し（LocalStorage直近分 ＋ IndexedDB退避過去ログ・過去写真を完全統合） */
   async downloadDataPackage() {
     const cur = getCurChar();
     const curId = cur.id;
@@ -2385,7 +2431,7 @@ const StorageManager = {
       }
     }
 
-    // 2. スマホIndexedDBに退避された過去ログも合流（PCビューワーで過去の会話が100%見られる）
+    // 2. スマホIndexedDBに退避された過去ログおよび過去写真を合流
     try {
       const archivedLogs = await LocalArchiveDB.getAllArchivedDailyLogs(curId);
       for (const ak in archivedLogs) {
@@ -2393,9 +2439,16 @@ const StorageManager = {
           charDailyLogs[ak] = archivedLogs[ak];
         }
       }
+
+      const archivedPhotos = await LocalArchiveDB.getAllArchivedDailyPhotos(curId);
+      for (const pk in archivedPhotos) {
+        if (!charDailyPhotos[pk]) {
+          charDailyPhotos[pk] = archivedPhotos[pk];
+        }
+      }
     } catch(e) {}
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.2";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.3";
 
     const pkg = {
       format: "kuro_pure_data_package_v4",
@@ -2430,6 +2483,7 @@ const StorageManager = {
         eyelidCoords: this.loadEyelidCoords()
       }
     };
+
     const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -2439,15 +2493,51 @@ const StorageManager = {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    Logger.log(`[Backup] ✅ ${cur.name}専用 完全独立データ書き出し完了（IndexedDB過去ログ統合）`, "success");
+    Logger.log(`[Backup] ✅ ${cur.name}専用 完全統合データ書き出し完了`, "success");
   },
 
+  /* ★ 新設：記憶帳・音声認識辞書のみの安全マージ更新（会話や写真に一切触れない） */
+  async importAndMergeMemoriesAndDictionaryPackage(data) {
+    if (!data || typeof data !== 'object') throw new Error("無効なデータ形式です。");
+
+    const targetCharId = data.characterId || getCurChar().id;
+    let updatedMemCount = 0;
+    let updatedDictCount = 0;
+
+    // 1. 記憶帳のマージ
+    if (Array.isArray(data.memories) && data.memories.length > 0) {
+      const currentMemories = this.loadMemories([], targetCharId);
+      const memorySet = new Set([...data.memories, ...currentMemories]);
+      this.saveMemories(Array.from(memorySet), targetCharId);
+      updatedMemCount = data.memories.length;
+    }
+
+    // 2. 音声認識辞書のマージ
+    if (Array.isArray(data.customDictionary) && data.customDictionary.length > 0) {
+      const currentDict = this.loadCustomDictionary();
+      const dictMap = new Map();
+      currentDict.forEach(item => { if (item && item.from) dictMap.set(item.from.trim(), item.to.trim()); });
+      data.customDictionary.forEach(item => {
+        if (item && item.from && item.to) {
+          dictMap.set(item.from.trim(), item.to.trim());
+        }
+      });
+      const mergedDict = Array.from(dictMap.entries()).map(([from, to]) => ({ from, to }));
+      this.saveCustomDictionary(mergedDict);
+      updatedDictCount = mergedDict.length;
+    }
+
+    Logger.log(`[Merge] 📌 記憶帳（${updatedMemCount}件）・音声辞書（${updatedDictCount}件）の安全マージ更新完了`, "success");
+    return { success: true, updatedMemCount, updatedDictCount };
+  },
+
+  /* ★ 完全復元処理（機種変・端末初期化用：LocalStorageとIndexedDBへ安全振り分け） */
   async importAndReplaceDataPackage(data) {
     if (!data || typeof data !== 'object') throw new Error("無効なバックアップデータです。");
 
-    if (data.format === 'kuro_photo_archive_v2' || (!data.diaries && !data.memories && !data.settings && data.dailyPhotoPools)) {
-      alert("⚠️ このファイルは【高画質写真アルバム原本】です。\n会話ログや絵日記、設定が含まれていないため、スマホへの復元はできません。\n（※PCのビューワーで写真アルバムとして鑑賞・保管してください）");
-      return false;
+    // 記憶帳単体ファイルの場合は単体マージへ自動誘導
+    if (data.format === 'kuro_memories_dict_package_v1') {
+      return await this.importAndMergeMemoriesAndDictionaryPackage(data);
     }
 
     const targetCharId = data.characterId || (data.settings && data.settings.activeCharacter) || 'kuro';
@@ -2459,12 +2549,14 @@ const StorageManager = {
       localStorage.setItem('kuro_active_character', targetCharId);
     }
 
+    // 1. 記憶帳
     if (Array.isArray(data.memories)) {
       const currentMemories = this.loadMemories([], targetCharId);
       const memorySet = new Set([...data.memories, ...currentMemories]);
       this.saveMemories(Array.from(memorySet), targetCharId);
     }
 
+    // 2. お顔帳
     if (Array.isArray(data.faceDirectory)) {
       const currentFaces = this.loadFaceDirectory(targetCharId);
       const faceMap = new Map();
@@ -2478,10 +2570,12 @@ const StorageManager = {
       this.saveFaceDirectory(Array.from(faceMap.values()), targetCharId);
     }
 
+    // 3. 音声認識辞書
     if (Array.isArray(data.customDictionary)) {
       this.saveCustomDictionary(data.customDictionary);
     }
 
+    // 4. 絵日記（Base64写真を除去して1元化保存）
     if (Array.isArray(data.diaries)) {
       const existingDiaries = this.loadAllDiaries(targetCharId);
       const diaryMap = new Map();
@@ -2497,7 +2591,7 @@ const StorageManager = {
         if (!d.partnerComment && d.kuroComment) d.partnerComment = d.kuroComment;
         if (!d.kuroComment && d.partnerComment) d.kuroComment = d.partnerComment;
 
-        // もしインポートデータの日記に写真Base64が混入していたら写真プールに救出
+        // 写真Base64が含まれていた場合は写真プールへ救出
         if (d.photo && typeof d.photo === 'string' && d.photo.startsWith('data:image/')) {
           this.addPhotoToDailyPool(d.photo, "インポート復元写真", d.dateKey, targetCharId);
           d.hasPhoto = true;
@@ -2511,12 +2605,14 @@ const StorageManager = {
       this.saveAllDiaries(mergedDiaries, targetCharId);
     }
 
+    // 5. タイムライン表示用直近ログ
     if (Array.isArray(data.recentLogs)) {
       const recentKey = this._getCharSpecificKey(DATA_KEYS.RECENT_LOGS, targetCharId);
       const cleanedRecent = data.recentLogs.map(l => this.cleanChatEntry(l)).filter(Boolean);
       localStorage.setItem(recentKey, JSON.stringify(cleanedRecent.slice(-30)));
     }
 
+    // 6. 設定
     if (data.settings && typeof data.settings === 'object') {
       const s = data.settings;
       if (s.speakerId) {
@@ -2541,66 +2637,86 @@ const StorageManager = {
       if (s.eyelidCoords) this.saveEyelidCoords(s.eyelidCoords);
     }
 
+    // 7. 会話ログの振り分け（直近14日 ➔ LocalStorage / 15日以前 ➔ IndexedDB）
+    const now = new Date();
+    const logCutoffTime = now.getTime() - (14 * 24 * 60 * 60 * 1000);
+
     if (data.dailyChatLogs) {
       for (let k in data.dailyChatLogs) {
         if (!k.includes(`_${targetCharId}_`) && targetCharId !== 'kuro') continue;
         if (targetCharId === 'kuro' && k.includes('_shiro_')) continue;
 
-        try {
-          const rawImportLogs = data.dailyChatLogs[k] || [];
-          const cleanedImportLogs = rawImportLogs.map(l => this.cleanChatEntry(l)).filter(Boolean);
+        const match = k.match(/(\d{4}-\d{2}-\d{2})$/);
+        const rawImportLogs = data.dailyChatLogs[k] || [];
+        const cleanedImportLogs = rawImportLogs.map(l => this.cleanChatEntry(l)).filter(Boolean);
 
-          const existingLogs = JSON.parse(localStorage.getItem(k) || '[]').map(l => this.cleanChatEntry(l)).filter(Boolean);
-          const mergedLogs = [...existingLogs];
+        if (match) {
+          const dateStr = match[1];
+          const parts = dateStr.split('-').map(Number);
+          const logDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
 
-          cleanedImportLogs.forEach(iLog => {
-            const exists = mergedLogs.some(eLog => eLog.timestamp === iLog.timestamp && eLog.text === iLog.text);
-            if (!exists) {
-              mergedLogs.push(iLog);
-            }
-          });
-
-          mergedLogs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-          localStorage.setItem(k, JSON.stringify(mergedLogs.slice(-1000)));
-        } catch(e) {}
+          if (logDate < logCutoffTime) {
+            // IndexedDBへ直接退避格納
+            await LocalArchiveDB.archiveDailyLogs(dateStr, cleanedImportLogs, targetCharId);
+            localStorage.removeItem(k);
+          } else {
+            // LocalStorageへ格納
+            const existingLogs = JSON.parse(localStorage.getItem(k) || '[]').map(l => this.cleanChatEntry(l)).filter(Boolean);
+            const mergedLogs = [...existingLogs];
+            cleanedImportLogs.forEach(iLog => {
+              const exists = mergedLogs.some(eLog => eLog.timestamp === iLog.timestamp && eLog.text === iLog.text);
+              if (!exists) mergedLogs.push(iLog);
+            });
+            mergedLogs.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+            localStorage.setItem(k, JSON.stringify(mergedLogs.slice(-1000)));
+          }
+        }
       }
     }
+
+    // 8. 写真プールの振り分け（直近3日 ➔ LocalStorage / 4日以前 ➔ IndexedDB）
+    const photoCutoffTime = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2).getTime();
 
     if (data.dailyPhotoPools) {
       for (let k in data.dailyPhotoPools) {
         if (!k.includes(`_${targetCharId}_`) && targetCharId !== 'kuro') continue;
         if (targetCharId === 'kuro' && k.includes('_shiro_')) continue;
 
-        try {
-          const importPhotos = data.dailyPhotoPools[k] || [];
-          const existingPhotos = JSON.parse(localStorage.getItem(k) || '[]');
-          const mergedPhotos = [...existingPhotos];
+        const match = k.match(/(\d{4}-\d{2}-\d{2})$/);
+        const importPhotos = data.dailyPhotoPools[k] || [];
 
-          importPhotos.forEach(iP => {
-            if (iP && iP.base64 && !mergedPhotos.some(eP => eP.base64 === iP.base64)) {
-              mergedPhotos.push(iP);
-            }
-          });
-          localStorage.setItem(k, JSON.stringify(mergedPhotos.slice(-12)));
-        } catch(quotaErr) {
-          try {
-            Logger.log(`[Import] ⚠️ 写真容量超過を検知。安全サムネイル制限を適用します`, "warn");
-            const trimmed = (data.dailyPhotoPools[k] || []).slice(-4);
-            localStorage.setItem(k, JSON.stringify(trimmed));
-          } catch(e) {}
+        if (match) {
+          const dateStr = match[1];
+          const parts = dateStr.split('-').map(Number);
+          const photoDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+
+          if (photoDate < photoCutoffTime) {
+            // IndexedDBへ直接退避格納
+            await LocalArchiveDB.archiveDailyPhotos(dateStr, importPhotos, targetCharId);
+            localStorage.removeItem(k);
+          } else {
+            // LocalStorageへ格納
+            const existingPhotos = JSON.parse(localStorage.getItem(k) || '[]');
+            const mergedPhotos = [...existingPhotos];
+            importPhotos.forEach(iP => {
+              if (iP && iP.base64 && !mergedPhotos.some(eP => eP.base64 === iP.base64)) {
+                mergedPhotos.push(iP);
+              }
+            });
+            localStorage.setItem(k, JSON.stringify(mergedPhotos.slice(-12)));
+          }
         }
       }
     }
 
-    LocalArchiveDB.sweepOldLogsToArchive();
-
-    Logger.log(`[Backup] ✅ ${targetCharId} の完全バックアップ読み込み＆スキーマ純化合流完了`, "success");
+    LocalArchiveDB.sweepOldDataToArchive();
+    Logger.log(`[Backup] ✅ ${targetCharId} の完全バックアップ読み込み＆ハイブリッド振り分け完了`, "success");
     return true;
   }
 };
 window.StorageManager = StorageManager;
 
-// 起動時：古い絵日記内写真のプール移行＆14日超過ログ退避
+// 起動時：古い絵日記内写真のプール移行＆直近3日ハイブリッド自動退避
 (function() {
   setTimeout(() => {
     try {
@@ -2619,11 +2735,11 @@ window.StorageManager = StorageManager;
           });
           if (changed) {
             localStorage.setItem(charId === 'kuro' ? 'kuro_data_diaries' : `kuro_data_diaries_${charId}`, JSON.stringify(list));
-            Logger.log(`[Migration] 🧹 ${charId}の絵日記内Base64写真を写真プールへ完全移行完了`, "info");
+            Logger.log(`[Migration] 🧹 ${charId}の絵日記内Base64写真を写真プールへ移行完了`, "info");
           }
         }
       });
-      LocalArchiveDB.sweepOldLogsToArchive();
+      LocalArchiveDB.sweepOldDataToArchive();
     } catch(e) {}
   }, 1000);
 })();
