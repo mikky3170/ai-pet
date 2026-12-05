@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.21] 写真直近3日ハイブリッド退避・記憶帳単体マージ読込・完全バックアップ1本化・【今回限定】特定写真ゴミピンポイント消去ボタン追加 -->
+<!-- [稼働Ver 作業版 Rev.22] エンジン分割対応スクリプトローダー更新・写真直近3日ハイブリッド退避・記憶帳単体マージ読込・完全バックアップ1本化 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.6.3_rev21">
+  <link rel="stylesheet" href="style.css?v=v1.6.3_rev22">
 </head>
 <body>
 
@@ -770,7 +770,10 @@
         'char_kuro.js',
         'char_shiro.js',
         'version.js',
-        'core_engine.js',
+        'storage_engine.js',
+        'io_engine.js',
+        'avatar_renderer.js',
+        'ai_thought.js',
         'app.js'
       ];
       files.forEach(function(file) {
