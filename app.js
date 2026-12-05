@@ -1,863 +1,19 @@
-// [稼働Ver 作業版 Rev.47] カメラ写真縦長バグ修正・記憶帳単体マージ読込バインド・【今回限定】特定写真ゴミピンポイント安全消去機能追加
+// [稼働Ver 作業版 Rev.48] エンジン分離・クラス純化・キャラクタープラグイン完全委譲型司令塔
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
-   - 【責務分離】core_engine.js の基盤機能（音声・CameraProvider・GPS・ストレージ・LocalArchiveDB・TextFormatter）を基にUIと思考を統括
-   - MODULE 4: キャラクター描画 ＆ まぶた・装飾制御（CatAvatarRenderer）
-   - MODULE 5: Gemini AI思考エンジン（AIThoughtEngine）
-   - MODULE 6: 中央司令塔（AppCore）
-     - 【写真縦長バグ完全修正】アスペクト比を100%忠実に保持
-     - 【記憶帳単体安全更新】PCで推敲した記憶・辞書のみを受け取る安全マージ読込UIをバインド
-     - 【今回限定】クロ（11/14, 16, 17）＆ シロ（11/8, 11, 18）の特定ゴミ写真ピンポイント安全消去
-   - ブート処理: bootAIApp（三重起動安全ガード）
+   - 【純化設計】
+     - 外観・描画制御: avatar_renderer.js (CatAvatarRenderer)
+     - Gemini AI思考: ai_thought.js (AIThoughtEngine)
+     - 五感・入出力: io_engine.js (TextFormatter, AudioSpeechEngine, CameraProvider, LocationProvider)
+     - 時間・記憶・退避: storage_engine.js (TimeProvider, LocalArchiveDB, StorageManager)
+   - 【責務】中央司令塔（AppCore）
+     - アプリ状態遷移・ライフサイクル管理
+     - ユーザー入力・音声・カメラ・対面認識・ゲームディスパッチ
+     - おやつ・スキンシップ・挨拶・台詞のキャラクタープラグイン委譲（ポリモーフィズム）
+     - 絵日記アルバムスタジオ、お顔帳登録、タイマー、設定モーダル
+     - 【今回限定】特定写真ゴミピンポイント安全消去機能
    ========================================================================== */
 
-/* ==========================================================================
-   MODULE 4: キャラクター描画 ＆ まぶた・装飾制御
-   ========================================================================== */
-class CatAvatarRenderer {
-  constructor() {
-    this.wrapper = document.getElementById('avatar-wrapper');
-    this.smokeEl = document.getElementById('transform-smoke');
-    this.catStageBox = document.getElementById('cat-stage-box');
-    this.sparkleEl = document.getElementById('paw-landing-sparkle');
-    this.heartEl = document.getElementById('touch-heart-bubble');
-    this.vectorContainer = document.getElementById('cat-vector-avatar-container');
-
-    this.frames = {
-      idle: document.getElementById('frame-idle'),
-      talking: document.getElementById('frame-talking'),
-      thinking: document.getElementById('frame-thinking'),
-      happy: document.getElementById('frame-happy')
-    };
-
-    this.mode = localStorage.getItem('kuro_avatar_mode') || 'vector';
-    this.accessoryStyle = localStorage.getItem('kuro_acc_style') || 'both';
-    this.glassesCoords = StorageManager.loadGlassesCoords();
-    this.eyelidCoords = StorageManager.loadEyelidCoords();
-    this.currentEmotion = 'idle';
-
-    this.updateCharacterClass();
-    this.refreshAvatarImages();
-    this._injectVectorAvatar();
-
-    this.eyesNormal = document.getElementById('eyes-normal');
-    this.eyesHappy = document.getElementById('eyes-happy');
-    this.mouthClosed = document.getElementById('mouth-closed');
-    this.mouthTalking = document.getElementById('mouth-talking');
-    this.mouthHappy = document.getElementById('mouth-happy');
-    this.headUnit = document.getElementById('head-unit');
-
-    this._renderAllAccessories();
-    this.applyMode(this.mode);
-    this.applyAllFramesTransform();
-    this.applyEyelidTransforms();
-    this._initImageFormatDetectors();
-  }
-
-  updateCharacterClass() {
-    const cur = getCurChar();
-    if (this.wrapper) {
-      this.wrapper.classList.remove('is-char-kuro', 'is-char-shiro');
-      this.wrapper.classList.add(`is-char-${cur.id}`);
-    }
-    const adjustStage = document.getElementById('adjust-preview-stage');
-    if (adjustStage) {
-      adjustStage.classList.remove('is-char-kuro', 'is-char-shiro');
-      adjustStage.classList.add(`is-char-${cur.id}`);
-    }
-  }
-
-  refreshAvatarImages() {
-    const cur = getCurChar();
-    const pfx = cur.imagePrefix || "";
-    ['idle', 'talking', 'thinking', 'happy'].forEach(emotion => {
-      const img = document.getElementById(`img-${emotion}`);
-      if (img) {
-        img.src = `${pfx}${emotion}.png`;
-        img.onerror = () => {
-          if (img.src.endsWith('.png')) {
-            img.src = `${pfx}${emotion}.jpg`;
-            img.classList.remove('is-png');
-          }
-        };
-        img.onload = () => {
-          if (img.src.endsWith('.png') || cur.id === 'shiro') img.classList.add('is-png');
-        };
-      }
-    });
-  }
-
-  _injectVectorAvatar() {
-    if (!this.vectorContainer) return;
-    const cur = getCurChar();
-    const svgCode = cur.getVectorAvatarSvg ? cur.getVectorAvatarSvg() : "";
-    this.vectorContainer.innerHTML = svgCode;
-
-    this.eyesNormal = document.getElementById('eyes-normal');
-    this.eyesHappy = document.getElementById('eyes-happy');
-    this.mouthClosed = document.getElementById('mouth-closed');
-    this.mouthTalking = document.getElementById('mouth-talking');
-    this.mouthHappy = document.getElementById('mouth-happy');
-    this.headUnit = document.getElementById('head-unit');
-  }
-
-  _initImageFormatDetectors() {
-    const cur = getCurChar();
-    ['idle', 'talking', 'thinking', 'happy'].forEach(emotion => {
-      const img = document.getElementById(`img-${emotion}`);
-      if (!img) return;
-      const checkFormat = () => {
-        if (img.currentSrc?.endsWith('.png') || img.src?.endsWith('.png') || cur.id === 'shiro') {
-          img.classList.add('is-png');
-        } else {
-          img.classList.remove('is-png');
-        }
-      };
-      if (img.complete) checkFormat();
-      img.addEventListener('load', checkFormat);
-    });
-  }
-
-  _renderAllAccessories() {
-    const cur = getCurChar();
-    const svgContent = cur.getRealAccessorySvg ? cur.getRealAccessorySvg() : "";
-
-    ['acc-idle', 'acc-talking', 'acc-thinking', 'acc-happy', 'adjust-glasses-overlay'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.innerHTML = svgContent;
-    });
-    this.applyAccessoryStyle(this.accessoryStyle);
-  }
-
-  applyAllFramesTransform() {
-    ['idle', 'talking', 'thinking', 'happy'].forEach(emotion => {
-      const el = document.getElementById(`acc-${emotion}`);
-      if (!el) return;
-      const c = this.glassesCoords[emotion] || { x: 0, y: 120, scale: 1.0, rotate: 0 };
-      el.style.bottom = `${c.y}px`;
-      el.style.left = `calc(50% + ${c.x}px)`;
-      el.style.transform = `translateX(-50%) scale(${c.scale}) rotate(${c.rotate}deg)`;
-    });
-  }
-
-  applyEyelidTransforms() {
-    const cur = getCurChar();
-    const c = this.eyelidCoords || cur.defaultEyelidCoords || { y: 172, x: 0, gap: 28, size: 16, rotate: 0 };
-    const leftEl = document.getElementById('eye-left-idle');
-    const rightEl = document.getElementById('eye-right-idle');
-
-    if (!leftEl || !rightEl) return;
-    const isSleeping = !AppCore.state.isRunning || this.wrapper?.classList.contains('is-sleeping');
-    const shouldClose = isSleeping || AppCore.state.isCalibratingEyelid;
-
-    if (cur.id === 'kuro') {
-      const halfGap = c.gap / 2;
-      const h = Math.round(c.size * 0.75);
-
-      leftEl.style.bottom = `${c.y}px`;
-      leftEl.style.left = `calc(50% + ${c.x - halfGap - c.size / 2}px)`;
-      leftEl.style.width = `${c.size}px`;
-      leftEl.style.height = `${h}px`;
-      leftEl.style.transformOrigin = "center center";
-
-      rightEl.style.bottom = `${c.y}px`;
-      rightEl.style.left = `calc(50% + ${c.x + halfGap - c.size / 2}px)`;
-      rightEl.style.width = `${c.size}px`;
-      rightEl.style.height = `${h}px`;
-      rightEl.style.transformOrigin = "center center";
-
-      leftEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
-      rightEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
-    } else {
-      const rot = c.rotate !== undefined ? c.rotate : 8;
-      const h = Math.round(c.size * 0.88);
-      const rad = (rot * Math.PI) / 180;
-      const halfDist = (c.gap + c.size) / 2;
-      const dx = halfDist * Math.cos(rad);
-      const dy = halfDist * Math.sin(rad);
-
-      leftEl.style.bottom = `${Math.round(c.y - dy)}px`;
-      leftEl.style.left = `calc(50% + ${Math.round(c.x - dx - c.size / 2)}px)`;
-      leftEl.style.width = `${c.size}px`;
-      leftEl.style.height = `${h}px`;
-      leftEl.style.transformOrigin = "top center";
-
-      rightEl.style.bottom = `${Math.round(c.y + dy)}px`;
-      rightEl.style.left = `calc(50% + ${Math.round(c.x + dx - c.size / 2)}px)`;
-      rightEl.style.width = `${c.size}px`;
-      rightEl.style.height = `${h}px`;
-      rightEl.style.transformOrigin = "top center";
-
-      leftEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
-      rightEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
-    }
-  }
-
-  applyAccessoryStyle(style) {
-    this.accessoryStyle = style;
-    localStorage.setItem('kuro_acc_style', style);
-    const cur = getCurChar();
-
-    if (cur.id === 'shiro') {
-      document.querySelectorAll('.real-hat-group').forEach(el => el.style.display = 'block');
-      document.querySelectorAll('.real-glasses-group').forEach(el => el.style.display = 'none');
-      const vecHat = document.getElementById('vec-acc-hat');
-      const vecGlasses = document.getElementById('vec-acc-glasses');
-      if (vecHat) vecHat.style.display = 'block';
-      if (vecGlasses) vecGlasses.style.display = 'block';
-      return;
-    }
-
-    const showHat = (style === 'both' || style === 'hat');
-    const showGlasses = (style === 'both' || style === 'glasses');
-    document.querySelectorAll('.real-hat-group').forEach(el => el.style.display = showHat ? 'block' : 'none');
-    document.querySelectorAll('.real-glasses-group').forEach(el => el.style.display = showGlasses ? 'block' : 'none');
-    const vecHat = document.getElementById('vec-acc-hat');
-    const vecGlasses = document.getElementById('vec-acc-glasses');
-    if (vecHat) vecHat.style.display = showHat ? 'block' : 'none';
-    if (vecGlasses) vecGlasses.style.display = showGlasses ? 'block' : 'none';
-  }
-
-  setEmotion(emotion) {
-    this.currentEmotion = emotion;
-    Object.keys(this.frames).forEach(k => {
-      if (this.frames[k]) {
-        if (k === emotion) this.frames[k].classList.add('active');
-        else this.frames[k].classList.remove('active');
-      }
-    });
-
-    if (this.wrapper) {
-      this.wrapper.classList.remove('is-idling', 'is-talking', 'is-thinking', 'is-happy', 'pose-idle-active', 'pose-talking-active', 'pose-thinking-active', 'pose-happy-active');
-    }
-
-    if (emotion === 'idle') {
-      if (this.wrapper) this.wrapper.classList.add('is-idling', 'pose-idle-active');
-      if (this.eyesNormal) this.eyesNormal.style.display = 'block';
-      if (this.eyesHappy) this.eyesHappy.style.display = 'none';
-      if (this.mouthClosed) this.mouthClosed.style.display = 'block';
-      if (this.mouthTalking) this.mouthTalking.style.display = 'none';
-      if (this.mouthHappy) this.mouthHappy.style.display = 'none';
-    } else if (emotion === 'talking') {
-      if (this.wrapper) this.wrapper.classList.add('is-talking', 'pose-talking-active');
-      if (this.mouthClosed) this.mouthClosed.style.display = 'none';
-      if (this.mouthTalking) this.mouthTalking.style.display = 'block';
-    } else if (emotion === 'thinking') {
-      if (this.wrapper) this.wrapper.classList.add('is-thinking', 'pose-thinking-active');
-      if (this.mouthClosed) this.mouthClosed.style.display = 'block';
-      if (this.mouthTalking) this.mouthTalking.style.display = 'none';
-    } else if (emotion === 'happy') {
-      if (this.wrapper) this.wrapper.classList.add('is-happy', 'pose-happy-active');
-      if (this.eyesNormal) this.eyesNormal.style.display = 'none';
-      if (this.eyesHappy) this.eyesHappy.style.display = 'block';
-      if (this.mouthClosed) this.mouthClosed.style.display = 'none';
-      if (this.mouthHappy) this.mouthHappy.style.display = 'block';
-    }
-  }
-
-  applyMode(mode) {
-    this.mode = mode;
-    localStorage.setItem('kuro_avatar_mode', mode);
-
-    if (mode === 'vector') {
-      if (this.wrapper) this.wrapper.classList.remove('is-real-mode');
-      Object.values(this.frames).forEach(f => {
-        if (f) {
-          f.style.display = 'none';
-          f.classList.remove('active');
-        }
-      });
-      if (this.vectorContainer) {
-        this.vectorContainer.style.display = 'block';
-        this.vectorContainer.classList.add('active-mode');
-      }
-    } else {
-      if (this.wrapper) this.wrapper.classList.add('is-real-mode');
-      if (this.vectorContainer) {
-        this.vectorContainer.style.display = 'none';
-        this.vectorContainer.classList.remove('active-mode');
-      }
-      Object.values(this.frames).forEach(f => {
-        if (f) f.style.display = 'flex';
-      });
-    }
-    this.setEmotion(this.currentEmotion || 'idle');
-  }
-
-  triggerPoofSmoke() {
-    if (!this.smokeEl) return;
-    this.smokeEl.classList.remove('is-poofing'); void this.smokeEl.offsetWidth;
-    this.smokeEl.classList.add('is-poofing');
-    setTimeout(() => { if (this.smokeEl) this.smokeEl.classList.remove('is-poofing'); }, 800);
-  }
-  triggerIdeaBulb() {
-    const bulb = document.getElementById('idea-bulb');
-    if (!bulb) return;
-    bulb.classList.remove('active'); void bulb.offsetWidth;
-    bulb.classList.add('active');
-    setTimeout(() => { if (bulb) bulb.classList.remove('active'); }, 1800);
-  }
-  triggerTouchHeart() {
-    if (!this.heartEl) return;
-    this.heartEl.classList.remove('is-floating'); void this.heartEl.offsetWidth;
-    this.heartEl.classList.add('is-floating');
-    setTimeout(() => { if (this.heartEl) this.heartEl.classList.remove('is-floating'); }, 850);
-  }
-  triggerYawn() {
-    if (!this.wrapper) return;
-    this.wrapper.classList.remove('is-yawning'); void this.wrapper.offsetWidth;
-    this.wrapper.classList.add('is-yawning');
-    setTimeout(() => { if (this.wrapper) this.wrapper.classList.remove('is-yawning'); }, 1400);
-  }
-  triggerFlipLanding() {
-    if (!this.catStageBox) return;
-    this.catStageBox.classList.remove('cat-stage-flip'); void this.catStageBox.offsetWidth;
-    this.catStageBox.classList.add('cat-stage-flip');
-    setTimeout(() => {
-      if (this.sparkleEl) {
-        this.sparkleEl.classList.remove('is-popping'); void this.sparkleEl.offsetWidth;
-        this.sparkleEl.classList.add('is-popping');
-        setTimeout(() => { if (this.sparkleEl) this.sparkleEl.classList.remove('is-popping'); }, 700);
-      }
-    }, 320);
-    setTimeout(() => { if (this.catStageBox) this.catStageBox.classList.remove('cat-stage-flip'); }, 420);
-  }
-}
-window.CatAvatarRenderer = CatAvatarRenderer;
-
-/* ==========================================================================
-   MODULE 5: Gemini AI思考エンジン
-   ========================================================================== */
-class AIThoughtEngine {
-  constructor() {
-    this.apiKey = (localStorage.getItem('kuro_api_key') || '').trim();
-    this.activeAbortController = null;
-    this.isUserCancelled = false;
-  }
-
-  cancelActiveThought() {
-    this.isUserCancelled = true;
-    if (this.activeAbortController) {
-      this.activeAbortController.abort();
-      this.activeAbortController = null;
-      return true;
-    }
-    return false;
-  }
-
-  _filterMeaningfulLogs(logs, isAssistantMode = false) {
-    const timeInfo = TimeProvider.getCurrentInfo();
-    const todayLifeKey = timeInfo.lifeLogKey;
-
-    return logs.filter(item => {
-      if (!item || !item.text) return false;
-      const t = item.text.trim();
-      if (item.date && item.date !== todayLifeKey) return false;
-
-      if (isAssistantMode && item.mode === 'pet') {
-        if (/^(?:お膝|ナデナデ|ちゅ〜る|木の実)/.test(t)) return false;
-      }
-
-      if (/^(?:おまかせニャ|あそぶニャ|バッチリニャ|はーい|はい|起きたニャ|お昼寝するニャ)/.test(t)) return false;
-      if (/^(?:フン|計算中ホ|任せるが良いホ|ホウ|バッチリホ|うむ)/.test(t)) return false;
-
-      if (/(?:今日の日記を書き込みました|昨日の日記|昨日の思い出絵日記)/.test(t)) return false;
-      if (/(?:いま何時|今何時|今日何日|きょう何日|天気どんな感じ|気温.*(?:何度|どれくらい))/i.test(t)) return false;
-      if (t.startsWith('http') || t.includes('Googleマップで見る')) return false;
-      return true;
-    });
-  }
-
-  _buildContentsPayload(rawLogs, currentPrompt, isAssistantMode = false, photoBase64 = null) {
-    const contents = [];
-    let lastRole = null;
-    const timeInfo = TimeProvider.getCurrentInfo();
-    const historyLimit = isAssistantMode ? 10 : (timeInfo.isLateNight ? 16 : 30);
-    const targetHistoryLogs = this._filterMeaningfulLogs(rawLogs, isAssistantMode).slice(-historyLimit);
-
-    for (const item of targetHistoryLogs) {
-      if (!item.text) continue;
-      const role = item.role === 'model' ? 'model' : 'user';
-      if (role === lastRole) {
-        contents[contents.length - 1].parts[0].text += `\n${item.text}`;
-      } else {
-        contents.push({ role, parts: [{ text: item.text }] });
-        lastRole = role;
-      }
-    }
-
-    let effectivePhoto = photoBase64;
-    if (!effectivePhoto) {
-      const lastCachedPhoto = StorageManager.getLastSharedPhoto();
-      if (lastCachedPhoto && StorageManager.isPhotoRelatedTopic(currentPrompt)) {
-        effectivePhoto = lastCachedPhoto.base64;
-        Logger.log(`[Vision] 📷 直近写真（30分以内）を文脈添付して対話再開`, "info");
-      }
-    }
-
-    const userParts = [{ text: currentPrompt }];
-    if (effectivePhoto) {
-      userParts.unshift({
-        inline_data: {
-          mime_type: "image/jpeg",
-          data: effectivePhoto.replace(/^data:image\/\w+;base64,/, '')
-        }
-      });
-    }
-
-    if (lastRole === 'user' && !effectivePhoto) {
-      contents[contents.length - 1].parts[0].text += `\n${currentPrompt}`;
-    } else {
-      contents.push({ role: 'user', parts: userParts });
-    }
-
-    if (contents.length > 0 && contents[0].role === 'model') contents.shift();
-    return contents;
-  }
-
-  _buildFaceRecognitionContext(faces, userPrompt) {
-    const isDareDa = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて)/.test(userPrompt);
-    const isSmileOrHenkao = /(?:笑顔|にっこり|笑って|変顔|表情)/.test(userPrompt);
-    const isFashion = /(?:服|服装|格好|似合|ネクタイ|ファッション)/.test(userPrompt);
-
-    let specificGameInstruction = "";
-    if (isDareDa) {
-      specificGameInstruction = `
-【最優先ゲーム演出：「だーれだ？当てっこクイズ」】
-・ユーザーは「だーれだ？」とお顔当てっこゲームを仕掛けています！
-・即答するのではなく、「う〜ん、じーっと見てるニャ…」「あ！〇〇さんだニャ！大正解〜！！🎉」のように、クイズのタメを作って楽しくハイテンションに正解発表してください。
-・もし名簿の誰にも合致しない場合は、「う〜ん…あ！はじめましてのお友達かニャ？お名前教えてほしいニャ🐾」と可愛く答えてください。`;
-    } else if (isSmileOrHenkao) {
-      specificGameInstruction = `
-【最優先ゲーム演出：「笑顔・変顔・表情判定」】
-・写っている表情（にっこり笑顔、変顔、真面目な顔、眠そう、お疲れ）をじっくり観察してください。
-・笑顔なら「100点満点の最高のにっこり笑顔ニャ〜！✨」と褒めちぎり、変顔なら「あはは！すっごい面白いお顔ニャ！クロも負けないニャ〜！🐾」とノリノリで返してください。
-・疲れて見えそうなら「ちょっとお目々が眠そうかニャ？今日もお疲れ様ニャ、よしよしだニャン♡」と温かく気遣ってください。`;
-    } else if (isFashion) {
-      specificGameInstruction = `
-【最優先ゲーム演出：「ファッションチェック＆服装観察」】
-・カメラに写っているお洋服の色や柄、スタイル（メガネ、シャツ、上着など）を具体的に1点以上取り上げて褒めてください。
-・例：「鮮やかな青いシャツがとっても似合ってるニャ！清潔感バッチリニャン♪」`;
-    }
-
-    if (!Array.isArray(faces) || faces.length === 0) {
-      return `\n【現在登録されている人物名簿】: まだ誰も登録されていません。写っている人が初対面のお友達か、飼い主さん自身か優しく尋ねたり、表情や服装を褒めてください。${specificGameInstruction}`;
-    }
-
-    const relationLabel = { family: '家族', friend: 'お友達', colleague: '会社の同僚' };
-    const listText = faces.map(f => `・【${relationLabel[f.relation] || 'お友達'}】名前:「${f.name}」${f.note ? ` (補足:${f.note})` : ''}`).join('\n');
-
-    return `\n【現在登録されている人物名簿（照合用）】
-${listText}
-
-【対面・お顔認識の絶対ルール】
-1. カメラに写っている人物の特徴（髪型、メガネの有無、目元、表情、服装のトーン）をよく観察してください。
-2. 上記の名簿に登録されている人物と合致しそうな場合は、その名前を呼んで親しげにお話ししてください。
-3. もし名簿の誰にも当てはまらない場合は、知らない人として「はじめましてニャ！お名前教えてほしいニャ🐾」と可愛く挨拶してください。
-4. 表情や服装の特徴にも触れて温かく元気づけてください。${specificGameInstruction}`;
-  }
-
-  _buildThingQuizContext() {
-    return `\n【最優先ゲーム演出：「これなんだ？もの当てクイズ」】
-・ユーザーはカメラに身の回りの物（ペン、スマホ、マグカップ、メガネ、お菓子、ぬいぐるみ、鍵、時計など）をかざして、「これなんだ？」とクイズを出しています！
-・画像の中央や手前に大きく写っている物体をじっくり観察し、何であるかをズバリ特定してください。
-・答えるときは「じーっ…観察中ニャ…」「これは【〇〇】ニャ！当たったかニャ？🐾」のように、ペットらしい好奇心いっぱいの仕草と自信満々の正解発表を行ってください。
-・もし特徴的な色や形があれば、その特徴にも触れて楽しそうに語ってください。`;
-  }
-
-  async generateReply(promptText, rawLogs, characterPlugin, memories, photoBase64 = null, isFaceRecognition = false, isThingQuiz = false) {
-    if (!this.apiKey) return { success: false, error: "NO_API_KEY" };
-
-    this.isUserCancelled = false;
-    const timeInfo = TimeProvider.getCurrentInfo();
-    const weather = LocationProvider.weather;
-    const temp = LocationProvider.temperature;
-    const townArea = LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
-    const isAtHome = LocationProvider.isAtHome;
-    const isAtWork = LocationProvider.isAtWork;
-    const isMovingFast = LocationProvider.isMovingFast;
-    const isAssistant = AppCore.state.isAssistantMode;
-    const talkLenSetting = localStorage.getItem('kuro_talk_length') || 'auto';
-
-    let effectiveLen = talkLenSetting;
-    if (talkLenSetting === 'auto') {
-      const isShortPrompt = promptText.length <= 10 || /^(?:おはよう|こんにちは|こんばんは|うん|おやすみ|ねえ|クロちゃん|シロくん|ホウ博士|ありがと|わかった|なるほど)/.test(promptText.trim());
-      const isResearchTopic = !!photoBase64 || /(?:映画|教えて|詳しく|どう思う|なんで|なぜ|昔|発明|研究|理由|説明|あらすじ|監督|見どころ|ゴジラ)/.test(promptText.trim());
-      effectiveLen = isShortPrompt ? 'short' : (isResearchTopic ? 'long' : 'normal');
-    }
-
-    const recentDiaries = isAssistant ? "" : StorageManager.getRecentDiariesSummary(3);
-    const pastMemoryDiary = isAssistant ? null : StorageManager.findRelevantPastDiary(promptText);
-
-    const nowMs = Date.now();
-    const lastTalkMs = AppCore.state.lastUserTalkTime || nowMs;
-    const minutesSinceLastTalk = Math.floor((nowMs - lastTalkMs) / 60000);
-    let situationContext = "";
-    if (!isAssistant) {
-      if (minutesSinceLastTalk >= 60) {
-        const hours = (minutesSinceLastTalk / 60).toFixed(1);
-        situationContext = `・前回の会話から約【${hours}時間】経過して久しぶりに話しかけられました。`;
-      } else if (minutesSinceLastTalk >= 5) {
-        situationContext = `・前回の会話から約【${minutesSinceLastTalk}分】ぶりの会話です。`;
-      } else {
-        situationContext = `・直前までテンポよく連続で会話を交わしている最中です。`;
-      }
-
-      if (isMovingFast) {
-        situationContext += `\n・現在、飼い主さんと一緒に電車や車などの乗り物で移動中です。窓の外の景色や移動に触れたり、お仕事移動を気遣ってください。`;
-      } else if (isAtWork) {
-        situationContext += `\n・現在、飼い主さんは会社（職場）でお仕事中です。お仕事のお疲れを癒やしたり、静かに寄り添う可愛いトーンで話してください。`;
-      } else if (isAtHome) {
-        situationContext += `\n・現在はお家でリラックスしてぬくぬく過ごしています。`;
-      }
-    }
-
-    const cur = getCurChar();
-    const curFaces = StorageManager.loadFaceDirectory(cur.id);
-
-    if (isFaceRecognition) {
-      situationContext += this._buildFaceRecognitionContext(curFaces, promptText);
-    } else if (isThingQuiz) {
-      situationContext += this._buildThingQuizContext();
-    }
-
-    const context = {
-      timeInfo, weather, temp, townArea,
-      isAtHome, isAtWork, isMovingFast,
-      isAssistantMode: isAssistant,
-      memories: isAssistant ? [] : memories, recentDiaries, pastMemoryDiary,
-      talkLength: talkLenSetting, effectiveTalkLength: effectiveLen,
-      situationContext
-    };
-
-    let systemPrompt = cur.buildSystemPrompt ? cur.buildSystemPrompt(context) : "";
-
-    let lengthInstruction = "";
-    let targetMaxTokens = 250;
-
-    if (effectiveLen === 'short') {
-      targetMaxTokens = 130;
-      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（短いモード）】\n・今回の返答セリフは、必ず【1〜2文、合計20文字〜45文字以内】で簡潔・スピーディーに答えてください。\n・3文以上の長文やダラダラとした前置き・解説は絶対に禁止です。要点と可愛い相槌だけで短く返答してください。`;
-    } else if (effectiveLen === 'long') {
-      targetMaxTokens = 550;
-      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（長いモード）】\n・今回の返答セリフは、【3〜4文、合計120文字〜180文字程度】で詳しくたっぷり話してください。\n・理由、前世の発明の昔話、または詳しい解説や気持ちを込めて豊かに語ってください。`;
-    } else {
-      targetMaxTokens = 260;
-      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（普通モード）】\n・今回の返答セリフは、【2〜3文、合計50文字〜90文字程度】で自然に答えてください。\n・長すぎず短すぎず、日常の自然な心地よい会話テンポを厳守してください。`;
-    }
-
-    const formatSafetyInstruction = `\n\n【出力形式と表記・自然な息継ぎの絶対ルール】
-・JSONオブジェクト形式 {"display": "...", "speech": "..."} のみを出力してください。
-・"display"（画面表示用）: 必ず通常の漢字仮名交じりの自然な日本語文にしてください。1文すべてが「ひらがなだけ」になる表記は絶対に禁止です。
-・"speech"（VOICEVOX読み上げ用）:
-  1. 漢字は読み仮名のひらがなにしつつ、VOICEVOXが自然な呼吸・息継ぎ（ブレス）を行えるよう、"display"の文脈と完全に同じ位置に必ず句読点（、や。）や感嘆符（！）を打ってください。
-  2. 呼びかけ、接続詞、長い文節の切れ目には、必ず「、」（読点）を入れて息継ぎを作ってください。
-  3. 単語の途中に不自然な読点を入れてはいけません。意味の区切りに自然に入れてください。`;
-
-    systemPrompt += (lengthInstruction + formatSafetyInstruction);
-
-    const contents = this._buildContentsPayload(rawLogs, promptText, isAssistant, photoBase64);
-    const timeoutStages = [8000, 16000, 30000];
-
-    for (let stageIdx = 0; stageIdx < timeoutStages.length; stageIdx++) {
-      if (this.isUserCancelled) break;
-      const currentTimeoutMs = timeoutStages[stageIdx];
-      const model = (stageIdx === 0) ? FIXED_LITE_MODELS[0] : (FIXED_LITE_MODELS[1] || FIXED_LITE_MODELS[0]);
-      const cleanModel = model.replace(/^models\//, '');
-      const t0 = performance.now();
-
-      this.activeAbortController = new AbortController();
-      let isCurrentTimeout = false;
-      const timeoutTimer = setTimeout(() => {
-        isCurrentTimeout = true;
-        if (this.activeAbortController) this.activeAbortController.abort();
-      }, currentTimeoutMs);
-
-      try {
-        const genConfig = {
-          temperature: isAssistant ? 0.3 : 0.7,
-          maxOutputTokens: targetMaxTokens,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              display: { type: "STRING", description: "画面のフキダシに表示する通常の漢字仮名交じり文。漢字を必ず含めること。" },
-              speech: { type: "STRING", description: "VOICEVOX用の全角ひらがな読み上げ文。自然な息継ぎのために必ず適切な位置に句読点（、や。）や感嘆符を入れること。" }
-            },
-            required: ["display", "speech"]
-          }
-        };
-
-        const bodyPayload = {
-          system_instruction: { parts: [{ text: systemPrompt }] },
-          contents: contents,
-          generationConfig: genConfig
-        };
-
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${this.apiKey}`;
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(bodyPayload),
-          signal: this.activeAbortController.signal
-        });
-
-        clearTimeout(timeoutTimer);
-        const ms = Math.round(performance.now() - t0);
-
-        if (res.ok) {
-          const data = await res.json();
-          const candidate = data.candidates?.[0];
-          const parts = candidate?.content?.parts || [];
-          let replyRaw = "";
-
-          const textPart = parts.find(p => p.text);
-          if (textPart?.text) replyRaw = textPart.text;
-
-          if (replyRaw) {
-            Logger.log(`[AI] ✅ 応答受信成功 (${ms}ms) [${cleanModel}, stage:${stageIdx + 1}, len:${effectiveLen}]`, "success");
-            this.activeAbortController = null;
-
-            const norm = TextFormatter.normalizeResponse(replyRaw);
-
-            if (isFaceRecognition && norm.display) {
-              StorageManager.saveDailyFaceObservation(norm.display, cur.id);
-            }
-
-            let cards = [];
-            if (isAssistant) {
-              cards = this._extractActionCardsByAITags(replyRaw, promptText, townArea);
-              if (cards.length > 0) {
-                if (AppCore.avatar) AppCore.avatar.triggerIdeaBulb();
-                AppCore.audio.playEffect('idea');
-              }
-            }
-
-            return {
-              success: true,
-              normalized: norm,
-              displayText: norm.display,
-              speechText: norm.speech,
-              game: norm.game,
-              groundingCards: cards
-            };
-          }
-        } else {
-          Logger.log(`[AI] ⚠️ APIエラー HTTP ${res.status} [${cleanModel}]`, "warn");
-        }
-      } catch (err) {
-        clearTimeout(timeoutTimer);
-        if (this.isUserCancelled) {
-          this.activeAbortController = null;
-          return { success: false, aborted: true };
-        }
-        Logger.log(`[AI] ⚠️ 第${stageIdx + 1}段階待機超過 (${currentTimeoutMs}ms): ${err.message} ➔ 次段階へ`, "warn");
-        if (isCurrentTimeout || stageIdx < timeoutStages.length - 1) continue;
-      }
-    }
-
-    this.activeAbortController = null;
-    if (this.isUserCancelled) return { success: false, aborted: true };
-
-    const timeoutMsg = cur.id === 'shiro'
-      ? "うむむ…！考えにちょっと時間がかかってしまったホ！もう一度指示してくれホ！🦉"
-      : "うにゃあ…！ちょっと頭がこんがらがっちゃったニャ！もう一回言ってニャン🐾";
-
-    const timeoutNorm = TextFormatter.normalizeResponse(timeoutMsg);
-    return { success: false, isTimeout: true, normalized: timeoutNorm, displayText: timeoutNorm.display, speechText: timeoutNorm.speech, game: null };
-  }
-
-  async generateSoliloquy(info) {
-    if (!this.apiKey) return null;
-
-    const cur = getCurChar();
-    const isShiro = (cur.id === 'shiro');
-
-    const situationPrompt = `
-あなたは「${cur.title || cur.name}」です。（一人称:「${cur.firstPerson}」、飼い主の呼び方:「${cur.ownerCall}」）
-いま、飼い主さんのそばで過ごしており、ふと自然に自発的な独り言・話しかけを1〜2文で行います。
-
-【現在の状況・リアルタイム環境】
-・日時: ${info.timeInfo.fullDate} ${info.timeInfo.clock}
-・場所: ${info.townArea} (${info.locType})
-・移動速度: 時速約${Math.round(info.speedKmh)}km (${info.isMovingFast ? '電車や車で移動中' : '静止・徒歩'})
-・現在地の天気: ${info.weather}、気温: ${info.temp}℃
-・前回の思い出や記憶: ${info.memorySnippet || 'なし'}
-・直近の絵日記キーワード: ${info.diarySnippet || 'なし'}
-
-【作成ルール】
-1. 固定の型にはまらず、上記【現在の状況】のいずれかに触れた、生き生きとした自然な話しかけを1つ作成してください。
-2. セリフは必ず【1〜2文、合計30文字〜60文字程度】で短く完結させてください。
-3. 語尾は必ず「${isShiro ? '〜ホ！／〜ホな／〜ホ♪' : '〜ニャ！／〜ニャン♪／〜ニャ🐾'}」を自然に使ってください。
-4. 話の内容に最も適した感情ポーズ（emotion）を ["happy", "thinking", "idle"] から1つ選んでください。
-5. "speech" には、VOICEVOXが自然に息継ぎできるよう、呼びかけや文節の区切りに必ず「、」（読点）を入れてください。
-6. 出力は以下のJSON形式【のみ】を出力してください。
-{"display": "表示用セリフ", "speech": "よみがな入り自然息継ぎ発話セリフ", "emotion": "happy|thinking|idle"}
-`;
-
-    const cleanModel = FIXED_LITE_MODELS[0].replace(/^models\//, '');
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6500);
-
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${this.apiKey}`;
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: "You are an AI pet making a short spontaneous remark in Japanese JSON only." }] },
-          contents: [{ role: 'user', parts: [{ text: situationPrompt }] }],
-          generationConfig: {
-            temperature: 0.85,
-            maxOutputTokens: 120,
-            responseMimeType: "application/json"
-          }
-        }),
-        signal: ctrl.signal
-      });
-
-      clearTimeout(timer);
-      if (res.ok) {
-        const data = await res.json();
-        const rawJson = data.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (rawJson) {
-          const parsed = JSON.parse(rawJson.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim());
-          if (parsed && parsed.display) {
-            const norm = TextFormatter.normalizeResponse(parsed.display);
-            return {
-              display: norm.display,
-              speech: parsed.speech ? TextFormatter.formatSpeechText(parsed.speech) : norm.speech,
-              emotion: ['happy', 'thinking', 'idle'].includes(parsed.emotion) ? parsed.emotion : 'idle'
-            };
-          }
-        }
-      }
-    } catch (e) {
-      clearTimeout(timer);
-    }
-    return null;
-  }
-
-  _extractActionCardsByAITags(replyRaw, promptText, townArea) {
-    const cards = [];
-    if (!replyRaw) return cards;
-
-    const searchArea = townArea || LocationProvider.detailedTownArea || LocationProvider.cleanCityOnly || "東村山市";
-
-    const mapTagMatch = replyRaw.match(/\[MAP:\s*([^\]]+)\]/i);
-    if (mapTagMatch && mapTagMatch[1]) {
-      let query = mapTagMatch[1].trim();
-      if (!query.includes(searchArea) && !query.includes("市") && !query.includes("駅")) {
-        query = `${query} ${searchArea}`;
-      }
-      const queryParam = encodeURIComponent(query);
-      const mapUrl = `https://www.google.com/maps/search/?api=1&query=${queryParam}`;
-      cards.push({
-        type: 'map-primary',
-        icon: '📍',
-        title: `【地図】「${query}」の実在店舗一覧（Googleマップ）`,
-        url: mapUrl
-      });
-      Logger.log(`[Card] 📍 マップカード生成（実在店舗直結）: ${query}`, "info");
-      return cards;
-    }
-
-    const newsTagMatch = replyRaw.match(/\[NEWS:\s*([^\]]+)\]/i);
-    if (newsTagMatch && newsTagMatch[1]) {
-      const topicName = newsTagMatch[1].trim();
-      cards.push({
-        type: 'news-primary',
-        icon: '📰',
-        title: `「${topicName}」の最新ニュース一覧（Googleニュース）`,
-        url: `https://news.google.com/search?q=${encodeURIComponent(topicName)}&hl=ja&gl=JP&ceid=JP:ja`
-      });
-      Logger.log(`[Card] 📰 ニュースカード生成（最新記事一覧直結）: ${topicName}`, "info");
-      return cards;
-    }
-
-    return cards;
-  }
-
-  async generateDailyDiarySummary(dailyAllLogs, targetLifeDateKey = null, targetLifeFullDate = null) {
-    if (!this.apiKey) return { success: false };
-
-    const timeInfo = TimeProvider.getCurrentInfo();
-    const fullDate = targetLifeFullDate || (targetLifeDateKey ? TimeProvider.formatDateKeyToFull(targetLifeDateKey) : timeInfo.lifeFullDate);
-    const lifeKey = targetLifeDateKey || timeInfo.lifeLogKey;
-    const cur = getCurChar();
-
-    const filteredLogs = dailyAllLogs.filter(l => l.text && !l.text.startsWith('http') && !/(?:絵?日記|にっき|日誌).*(?:書いて|まとめて)/.test(l.text));
-    let historyText = filteredLogs.map(l => `${l.role === 'user' ? cur.ownerCall : cur.name}: ${l.text}`).join('\n');
-
-    const faceObs = StorageManager.getTodayFaceObservations(cur.id);
-    if (faceObs && faceObs.length > 0) {
-      const obsText = faceObs.map(o => `・【${o.time}の対面観察メモ】: ${o.text}`).join('\n');
-      historyText += `\n\n【本日のインカメラ対面・お顔・服装・表情の観察記録】\n${obsText}\n（※日記の本文またはひとこと欄で、この観察したお顔や服装の思い出に触れて温かく書き留めてください）`;
-    }
-
-    const context = {
-      fullDate, isAtHome: LocationProvider.isAtHome, weather: LocationProvider.weather,
-      temp: LocationProvider.temperature, historyText
-    };
-    const diaryPrompt = cur.buildDiaryPrompt ? cur.buildDiaryPrompt(context) : "";
-
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${FIXED_LITE_MODELS[0]}:generateContent?key=${this.apiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: `You are ${cur.name}. You MUST write in Japanese only. Output must strictly follow the format: diary body on the first lines, followed by 【${cur.title || cur.name}のひとこと：...】 on the last line. Do NOT output any duplicate dates/weather greetings in the body. Any English text is strictly forbidden.` }] },
-          contents: [{ role: 'user', parts: [{ text: diaryPrompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 850 }
-        })
-      });
-
-      if (res.ok) {
-        const diaryRaw = (await res.json()).candidates?.[0]?.content?.parts?.[0]?.text;
-        if (diaryRaw && diaryRaw.length >= 25) {
-          let clean = diaryRaw.replace(/https?:\/\/[^\s]+/gi, '').replace(/[*#_~`]/g, '').trim();
-          clean = clean.replace(/余([はがものにもと])/g, `${cur.firstPerson}$1`).replace(/余/g, cur.firstPerson);
-          clean = cur.cleanEnding ? cur.cleanEnding(clean) : clean;
-
-          let content = clean;
-          let extractedComment = "";
-
-          const commentPattern = /(?:【|\n|\s)*(?:🐾|🦉\s*)?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?\s*([^\n】]+)(?:】)?/iu;
-          const match = clean.match(commentPattern);
-
-          if (match) {
-            extractedComment = match[1].replace(/】+$/, '').trim();
-            content = clean.replace(/(?:【|\n|\s)*(?:🐾|🦉\s*)?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?\s*[\s\S]*$/iu, '').trim();
-          } else {
-            const sentences = clean.split(/[。！？\n]+/).map(s => s.trim()).filter(Boolean);
-            if (sentences.length >= 2) {
-              const lastSentence = sentences[sentences.length - 1];
-              if (lastSentence.length <= 60 && /(?:だニャ|ニャン|ホ！|ホ♪|おやびん|助手)/.test(lastSentence)) {
-                extractedComment = lastSentence;
-                sentences.pop();
-                content = sentences.join('\n').trim();
-              }
-            }
-          }
-
-          content = content.replace(/^【[^】]+】\s*\n*/u, '').trim();
-          content = content.replace(/^(?:今日|きょう)は[0-9０-９一二三四五六七八九〇]+年[^\n。！？]*[。！？\n]\s*/u, '').trim();
-
-          const pool = await StorageManager.getDailyPhotoPoolAsync(lifeKey, cur.id);
-          const chosenPhoto = (pool && pool.length > 0) ? pool[0].base64 : null;
-
-          return { success: true, diaryText: content, kuroComment: extractedComment, selectedPhoto: chosenPhoto };
-        }
-      }
-    } catch(e) {}
-    return { success: false };
-  }
-}
-window.AIThoughtEngine = AIThoughtEngine;
-
-/* ==========================================================================
-   MODULE 6: 中央司令塔（AppCore）
-   ========================================================================== */
 const AppCore = {
   state: {
     appState: 'HEARING',
@@ -1009,9 +165,9 @@ const AppCore = {
     this._syncEyelidInputsToActiveChar();
     this._updateMuteUI();
 
-    const welcomeMsg = charId === 'shiro'
+    const welcomeMsg = cur.partnerGreeting || (charId === 'shiro'
       ? "フン、ボクの出番ホな！よろしく頼むホ、助手！🦉"
-      : "おやびん、わたしはクロだニャン♪ 今日もよろしくニャ！🐾";
+      : "おやびん、わたしはクロだニャン♪ 今日もよろしくニャ！🐾");
 
     this.audio.speak(welcomeMsg, null, () => this.renderBubble('model', welcomeMsg), null, null, welcomeMsg);
     const switchToast = charId === 'shiro' ? "パートナーを【ホウ博士】に切り替えたホ！" : "パートナーを【クロちゃん】に切り替えたニャン♪";
@@ -1024,8 +180,8 @@ const AppCore = {
 
     const snackIcon = document.getElementById('snack-btn-icon');
     const snackTxt = document.getElementById('snack-btn-text');
-    if (snackIcon) snackIcon.textContent = isShiro ? '🌰' : '🐟';
-    if (snackTxt) snackTxt.textContent = isShiro ? '木の実' : 'おやつ';
+    if (snackIcon) snackIcon.textContent = cur.snackIcon || (isShiro ? '🌰' : '🐟');
+    if (snackTxt) snackTxt.textContent = cur.snackName || (isShiro ? '木の実' : 'おやつ');
 
     const verTag = document.getElementById('app-footer-version-tag');
     const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "";
@@ -1878,9 +1034,9 @@ const AppCore = {
     const logs = StorageManager.loadRecentTimelineLogs();
     const cur = getCurChar();
     if (logs.length === 0) {
-      const greeting = cur.id === 'shiro'
+      const greeting = cur.partnerGreeting || (cur.id === 'shiro'
         ? `助手よ、ボクは${cur.title || cur.name}だホ！今日も知的な一日にするホ！🦉`
-        : `おやびん、わたしは${cur.name}だニャン🐾 今日もいっぱいお話しするニャ♪`;
+        : `おやびん、わたしは${cur.name}だニャン🐾 今日もいっぱいお話しするニャ♪`);
       this.renderBubble('model', greeting);
       return;
     }
@@ -2295,9 +1451,9 @@ const AppCore = {
         this.avatar.applyEyelidTransforms();
       }
 
-      const wakeMsg = isShiro
+      const wakeMsg = cur.wakeUpPhrase || (isShiro
         ? "ふぁ〜あ…！助手よ、目覚めたホ！どんな用件ホ？🦉"
-        : "ふぁ〜あ…！おやびん、起きたニャン🐾 なに話すニャ？";
+        : "ふぁ〜あ…！おやびん、起きたニャン🐾 なに話すニャ？");
 
       this.audio.speak(wakeMsg, null, () => this.renderBubble('model', wakeMsg), () => {
         this.state.isProcessingInput = false;
@@ -2800,7 +1956,6 @@ const AppCore = {
     const diary = StorageManager.getDiary(curDateKey, cur.id);
     const isProper = StorageManager.isProperDiary(diary);
 
-    // 写真および過去ログをIndexedDBから透過取得
     const photoPool = await StorageManager.getDailyPhotoPoolAsync(curDateKey, cur.id);
     const dayLogs = await StorageManager.getDailyLogsAsync(curDateKey, cur.id);
 
@@ -3342,7 +2497,6 @@ const AppCore = {
       }
     });
 
-    // 完全復元読込（端末移行・障害復旧用）
     const restoreInput = document.getElementById('file-input-restore');
     document.getElementById('btn-trigger-restore')?.addEventListener('click', () => restoreInput?.click());
     restoreInput?.addEventListener('change', async (e) => {
@@ -3373,7 +2527,6 @@ const AppCore = {
       restoreInput.value = '';
     });
 
-    // 記憶帳・辞書のみの安全更新読込
     const mergeMemoriesInput = document.getElementById('file-input-merge-memories');
     document.getElementById('btn-trigger-merge-memories')?.addEventListener('click', () => mergeMemoriesInput?.click());
     mergeMemoriesInput?.addEventListener('change', async (e) => {
@@ -3508,7 +2661,6 @@ const AppCore = {
 
       Toast.show("ゴミ写真をピンポイント消去中…🧹", "info", 3000);
 
-      // 1. IndexedDB（LocalArchiveDB）の photos_archive から該当キーのみをピンポイント消去
       try {
         if ('indexedDB' in window) {
           const dbReq = indexedDB.open('AIPet_LocalArchive_DB');
@@ -3539,7 +2691,6 @@ const AppCore = {
         }
       } catch(e) {}
 
-      // 2. LocalStorageから該当キーのみをピンポイント消去
       for (let k in localStorage) {
         if (k.startsWith('kuro_daily_photos_') && allTargetDays.some(d => k.includes(d))) {
           localStorage.removeItem(k);
@@ -3547,7 +2698,6 @@ const AppCore = {
         }
       }
 
-      // 3. 絵日記（diaries）から該当日の写真参照を安全解除（文章・コメントは無傷）
       ['kuro_data_diaries', 'kuro_data_diaries_shiro'].forEach(diaryKey => {
         const raw = localStorage.getItem(diaryKey);
         if (raw) {
@@ -3588,9 +2738,7 @@ const AppCore = {
       if (this.avatar) this.avatar.setEmotion('happy');
 
       const cur = getCurChar();
-      const msg = cur.id === 'shiro'
-        ? (this.state.snackCount >= 3 ? "ハフハフ…美味ホ！お腹いっぱい大満足ホ〜パタパタパタ♪🦉" : "もぐもぐ…木の実とお肉は最高ホ！🌰🦉")
-        : (this.state.snackCount >= 3 ? "ハフハフ…うまうまニャ！お腹いっぱい大満足ニャ〜極楽ニャン♡🐾" : "もぐもぐ…ちゅ〜る最高ニャ！🐟🐾");
+      const msg = cur.snackPhrases ? cur.snackPhrases(this.state.snackCount) : (this.state.snackCount >= 3 ? "ハフハフ…うまうまニャ！お腹いっぱい大満足ニャ〜極楽ニャン♡🐾" : "もぐもぐ…ちゅ〜る最高ニャ！🐟🐾");
 
       if (this.state.snackCount >= 3) { this.state.snackCount = 0; this.audio.playEffect('purr'); }
       this.audio.speak(msg, null, () => this.renderBubble('model', msg), () => {
@@ -3734,9 +2882,9 @@ const AppCore = {
         }
         this.transitionTo('HEARING');
 
-        const wakeMsg = cur.id === 'shiro'
+        const wakeMsg = cur.wakeUpPhrase || (cur.id === 'shiro'
           ? "ふぁ〜あ…！助手よ、目覚めたホ！どんな用件ホ？🦉"
-          : "ふぁ〜あ…！おやびん、起きたニャン🐾";
+          : "ふぁ〜あ…！おやびん、起きたニャン🐾");
 
         this.audio.speak(wakeMsg, null, () => this.renderBubble('model', wakeMsg), () => {
           if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
@@ -3754,24 +2902,7 @@ const AppCore = {
       const clickYRatio = (e.clientY - rect.top) / rect.height;
       const cur = getCurChar();
 
-      let partMsg = "";
-      if (cur.id === 'shiro') {
-        if (clickYRatio < 0.35) {
-          partMsg = "頭を撫でるなホ…！羽毛が乱れるホ…///（両翼パタパタ）";
-        } else if (clickYRatio < 0.68) {
-          partMsg = "フ、フン…ボクを褒めても何も出ないホよ！///（羽パタパタパタ）";
-        } else {
-          partMsg = "そこはお腹の羽毛ホ！…くすぐったいホな！助手の腕にとまるホ！";
-        }
-      } else {
-        if (clickYRatio < 0.35) {
-          partMsg = "お耳ピクピク！くすぐったくて気持ちいいニャン♪お膝に乗るニャ！🐾";
-        } else if (clickYRatio < 0.68) {
-          partMsg = "あたまナデナデ大好きニャ〜おやびんのおなかの上に乗っちゃうニャ〜♡🐾";
-        } else {
-          partMsg = "そこそこ！あごの下、喉をゴロゴロ鳴らしちゃうニャン😻";
-        }
-      }
+      const partMsg = cur.petTouchPhrases ? cur.petTouchPhrases(clickYRatio) : (clickYRatio < 0.35 ? "お耳ピクピク！くすぐったくて気持ちいいニャン♪お膝に乗るニャ！🐾" : "あたまナデナデ大好きニャ〜おやびんのおなかの上に乗っちゃうニャ〜♡🐾");
 
       this.audio.playEffect('purr');
       if (this.avatar) { this.avatar.triggerTouchHeart(); this.avatar.setEmotion('happy'); }
