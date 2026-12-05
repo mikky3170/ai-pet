@@ -1,12 +1,17 @@
 
-// [作業版 Rev.40] 写真直近3日ハイブリッド退避・記憶帳単体マージ読込・完全バックアップ1本化
+// [作業版 Rev.41] 音声認識Watchdog自動蘇生・カメラ排他制御・プラグイン委譲受け皿実装
 /* ==========================================================================
    AIペット 共通対話基盤エンジンOS (core_engine.js)
    - プラグインアーキテクチャ対応（char_kuro.js, char_shiro.js の動的自動ロード）
-   - 【写真ライフサイクル1元管理】写真は日別プール（daily_photos）のみに保管。絵日記（diaries）へのBase64二重保持を完全根絶
+   - 【マイク無反応（サイレント死）根絶】
+     - ステータス駆動型Watchdogタイマー：アイドル待機中（HEARING）でブラウザが内部切断した場合、自動で静かに再接続
+     - インカメラ起動時の完全排他制御：カメラ起動直前のマイク安全停止＆ハードウェア解放後のクリーン再開
+     - 端末画面復帰時の音声インスタンス自己修復再生成
+   - 【キャラクター委譲受け皿（ポリモーフィズム）】まぶた幾何学計算、おやつ、スキンシップをプラグインへ委譲
+   - 【写真ライフサイクル1元管理】写真は日別プール（daily_photos）のみに保管。絵日記へのBase64二重保持を完全根絶
    - 【直近3日ハイブリッド写真退避 ＆ 14日会話ログ退避（LocalArchiveDB）】
-     - LocalStorageには写真は直近3日分（今日・昨日・一昨日）、会話ログは直近14日のみ保持
-     - 超過した写真および過去ログはスマホ内巨大IndexedDBへ安全2フェーズで自動退避し、LocalStorageを常時1.5MB以下に維持
+     - LocalStorageには写真は直近3日分、会話ログは直近14日のみ保持
+     - 超過した写真および過去ログはスマホ内巨大IndexedDBへ安全2フェーズで自動退避し、常時1.5MB以下に維持
      - 日記帳閲覧・完全バックアップ出力時は透過的に全期間を非同期合流
    - 【記憶帳・音声辞書 単体安全マージ読込】PCで編集した記憶帳・辞書のみを受け取り、会話や写真に一切触れず安全更新
    - 【インカメラ無音認識（CameraProvider）】WebRTCによる完全無音ビデオストリームキャプチャ
@@ -153,7 +158,7 @@ const TextFormatter = {
 };
 window.TextFormatter = TextFormatter;
 
-/* ★ アクティブキャラクターの安全動的取得 */
+/* ★ アクティブキャラクターの安全動的取得（新仕様委譲対応） */
 const CurrentCharacterFallback = {
   id: "kuro",
   name: "クロ",
@@ -164,6 +169,42 @@ const CurrentCharacterFallback = {
   defaultSpeakerId: 10,
   defaultVoiceRate: 1.05,
   imagePrefix: "",
+  snackIcon: "🐟",
+  snackName: "おやつ",
+  snackPhrases(count) {
+    return count >= 3
+      ? "ハフハフ…うまうまニャ！お腹いっぱい大満足ニャ〜極楽ニャン♡🐾"
+      : "もぐもぐ…ちゅ〜る最高ニャ！🐟🐾";
+  },
+  petTouchPhrases(ratio) {
+    if (ratio < 0.35) return "お耳ピクピク！くすぐったくて気持ちいいニャン♪お膝に乗るニャ！🐾";
+    if (ratio < 0.68) return "あたまナデナデ大好きニャ〜おやびんのおなかの上に乗っちゃうニャ〜♡🐾";
+    return "そこそこ！あごの下、喉をゴロゴロ鳴らしちゃうニャン😻";
+  },
+  partnerGreeting: "おやびん、わたしはクロだニャン♪ 今日もよろしくニャ！🐾",
+  wakeUpPhrase: "ふぁ〜あ…！おやびん、起きたニャン🐾 なに話すニャ？",
+  timeoutPhrase: "うにゃあ…！ちょっと頭がこんがらがっちゃったニャ！もう一回言ってニャン🐾",
+  applyEyelidTransform(coords, leftEl, rightEl, shouldClose) {
+    if (!leftEl || !rightEl) return;
+    const c = coords || { y: 172, x: 0, gap: 28, size: 16, rotate: 0 };
+    const halfGap = c.gap / 2;
+    const h = Math.round(c.size * 0.75);
+
+    leftEl.style.bottom = `${c.y}px`;
+    leftEl.style.left = `calc(50% + ${c.x - halfGap - c.size / 2}px)`;
+    leftEl.style.width = `${c.size}px`;
+    leftEl.style.height = `${h}px`;
+    leftEl.style.transformOrigin = "center center";
+
+    rightEl.style.bottom = `${c.y}px`;
+    rightEl.style.left = `calc(50% + ${c.x + halfGap - c.size / 2}px)`;
+    rightEl.style.width = `${c.size}px`;
+    rightEl.style.height = `${h}px`;
+    rightEl.style.transformOrigin = "center center";
+
+    leftEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
+    rightEl.style.transform = shouldClose ? `scaleY(1.05)` : `scaleY(0)`;
+  },
   fillerPhrases: ["そうニャン♪", "えーっとニャ…", "確認するニャ！", "おまかせニャ！", "あそぶニャ♪", "バッチリニャ！", "はーい！"],
   photoUserPrompt: "クロちゃん、この写真見てニャ！",
   photoAiThoughtPrompt: "この写真を見て感想を聞かせてニャン🐾",
@@ -452,9 +493,7 @@ const LocalArchiveDB = {
               if (raw) {
                 const photos = JSON.parse(raw);
                 if (Array.isArray(photos) && photos.length > 0) {
-                  // Phase 1: IndexedDBへ書き込み
                   const ok = await this.archiveDailyPhotos(dateStr, photos, charId);
-                  // Phase 2: 成功確認後にLocalStorageから削除
                   if (ok) {
                     localStorage.removeItem(k);
                     archivedPhotoCount++;
@@ -646,6 +685,7 @@ window.TimeProvider = TimeProvider;
 
 /* ==========================================================================
    MODULE 0.8: インカメラ無音対面認識＆キャプチャエンジン（CameraProvider）
+   - 【排他制御】カメラストリーム開閉時のマイク安全退避・完全復帰を保証
    ========================================================================== */
 const CameraProvider = {
   activeStream: null,
@@ -654,6 +694,11 @@ const CameraProvider = {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error("お使いのブラウザはカメラ機能に対応していません");
     }
+
+    if (typeof AppCore !== 'undefined' && AppCore.audio) {
+      AppCore.audio.pauseForExternalHardware();
+    }
+
     this.stopStream();
 
     const constraints = {
@@ -675,6 +720,9 @@ const CameraProvider = {
       Logger.log(`[Camera] 📷 インカメラストリーム接続完了（完全無音）`, "info");
       return stream;
     } catch(err) {
+      if (typeof AppCore !== 'undefined' && AppCore.audio) {
+        AppCore.audio.resumeFromExternalHardware();
+      }
       Logger.log(`[Camera] ⚠️ インカメラ接続失敗: ${err.message}`, "error");
       throw err;
     }
@@ -682,13 +730,21 @@ const CameraProvider = {
 
   stopStream(targetVideoEl = null) {
     if (this.activeStream) {
-      this.activeStream.getTracks().forEach(track => track.stop());
+      this.activeStream.getTracks().forEach(track => {
+        try { track.stop(); } catch(e) {}
+      });
       this.activeStream = null;
     }
     if (targetVideoEl && targetVideoEl.srcObject) {
       targetVideoEl.srcObject = null;
     }
     Logger.log(`[Camera] 📷 インカメラ停止・解放完了`, "info");
+
+    if (typeof AppCore !== 'undefined' && AppCore.audio) {
+      setTimeout(() => {
+        AppCore.audio.resumeFromExternalHardware();
+      }, 250);
+    }
   },
 
   async captureSnapshotSilent(maxDim = 400, quality = 0.65) {
@@ -733,7 +789,7 @@ const CameraProvider = {
 
     let cw = vw, ch = vh;
     if (cw > maxDim || ch > maxDim) {
-      if (cw >= ch) { ch = Math.round((ch * maxDim) / cw); cw = maxDim; }
+      if (cw >= ch) { cw = Math.round((ch * maxDim) / cw); cw = maxDim; }
       else { cw = Math.round((cw * maxDim) / ch); ch = maxDim; }
     }
 
@@ -747,7 +803,9 @@ const CameraProvider = {
 window.CameraProvider = CameraProvider;
 
 /* ==========================================================================
-   MODULE 1: 音声合成＆音声認識エンジン（消音マナーモード・自然な息継ぎ対応）
+   MODULE 1: 音声合成＆音声認識エンジン
+   - 【Watchdog搭載】サイレント死（無音ゾンビセッション）の自動検知＆クリーン再起動
+   - 【ハードウェア排他】インカメラ起動時の一時待機と安全復帰
    ========================================================================== */
 class AudioSpeechEngine {
   constructor() {
@@ -765,6 +823,7 @@ class AudioSpeechEngine {
     this.isStarting = false;
     this.isActionButtonLocked = false;
     this.isSpeechProducing = false;
+    this.isExternalHardwareActive = false;
 
     this.isMuted = localStorage.getItem('kuro_is_muted') === 'true';
 
@@ -775,6 +834,10 @@ class AudioSpeechEngine {
     this.blobUrlCache = new Map();
     this.recentSpokenTexts = [];
     this.lastSpeechEndTime = 0;
+
+    // Watchdog（マイク監視）管理変数
+    this.watchdogTimer = null;
+    this.lastSpeechEventTime = Date.now();
 
     this.rateLimitCooldownUntil = 0;
     this.ttsRequestChain = Promise.resolve();
@@ -791,6 +854,7 @@ class AudioSpeechEngine {
 
     this._setupRecognition();
     this._setupInteractionUnlock();
+    this._startWatchdogWatcher();
   }
 
   setRate(r) { this.rate = r; localStorage.setItem('kuro_rate', r); }
@@ -803,6 +867,20 @@ class AudioSpeechEngine {
       this.stopReadingAloud();
     }
     Logger.log(`[Audio] 🔇 消音モード（マナーモード）: ${this.isMuted ? 'ON (消音)' : 'OFF (音声出力)'}`, "info");
+  }
+
+  pauseForExternalHardware() {
+    this.isExternalHardwareActive = true;
+    this.stopListening();
+    Logger.log(`[Audio] 🔒 ハードウェア排他待機: カメラ起動のため音声認識を一時保留`, "info");
+  }
+
+  resumeFromExternalHardware() {
+    this.isExternalHardwareActive = false;
+    Logger.log(`[Audio] 🔓 ハードウェア排他解除: 音声認識待機へ復帰可能`, "info");
+    if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isSpeechProducing && !this.isMuted) {
+      this.startListening();
+    }
   }
 
   _ensureAudioContext() {
@@ -832,6 +910,56 @@ class AudioSpeechEngine {
       this.unlockMasterAudio();
     };
     ['pointerdown', 'touchstart', 'click'].forEach(evt => window.addEventListener(evt, unlock, { passive: true, once: true }));
+  }
+
+  /* ★ 音声認識Watchdog監視（無音ゾンビセッション自動蘇生機構） */
+  _startWatchdogWatcher() {
+    if (this.watchdogTimer) clearInterval(this.watchdogTimer);
+
+    this.watchdogTimer = setInterval(() => {
+      const isRunning = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
+      const isInputLocked = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isProcessingInput : false;
+      const isThinking = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isThinking : false;
+
+      // 会話中ではない（休止中、話している最中、思考中、カメラ稼働中、消音中）はWatchdogをスキップ
+      if (!isRunning || this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || isInputLocked || isThinking || this.isExternalHardwareActive || this.isMuted) {
+        this.lastSpeechEventTime = Date.now();
+        return;
+      }
+
+      // 「聴いてる」状態（HEARING）のまま一定時間（18秒以上）イベントが一度も発生していない場合、
+      // または isListening フラグと実態の不整合がある場合は、ゾンビ化を疑い安全にインスタンスをリフレッシュする
+      const elapsedSinceEvent = Date.now() - this.lastSpeechEventTime;
+      if (elapsedSinceEvent > 18000) {
+        Logger.log(`[Audio Watchdog] 🩺 マイク無音待機超過 (${Math.round(elapsedSinceEvent / 1000)}秒) ➔ マイクセッションを自動リフレッシュ`, "info");
+        this.lastSpeechEventTime = Date.now();
+        this.forceRefreshRecognitionSession();
+      }
+    }, 5000);
+  }
+
+  forceRefreshRecognitionSession() {
+    try {
+      if (this.recognition) {
+        this.recognition.onstart = null;
+        this.recognition.onresult = null;
+        this.recognition.onerror = null;
+        this.recognition.onend = null;
+        try { this.recognition.abort(); } catch(e) {}
+      }
+    } catch(e) {}
+
+    this.isListening = false;
+    this.isStarting = false;
+    this.recognition = null;
+    this._setupRecognition();
+
+    setTimeout(() => {
+      const isRunning = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
+      if (isRunning && !this.isSpeechProducing && !this.isSpeaking && !this.isReadingAloud && !this.isActionButtonLocked && !this.isExternalHardwareActive && !this.isMuted) {
+        this.startListening();
+      }
+    }, 250);
   }
 
   playEffect(type) {
@@ -1227,7 +1355,7 @@ class AudioSpeechEngine {
       if (onEnd) onEnd();
       if (this.onSpeechEnd) this.onSpeechEnd();
       setTimeout(() => {
-        if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isActionButtonLocked) this.startListening();
+        if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isActionButtonLocked && !this.isExternalHardwareActive) this.startListening();
       }, dynamicCooldown);
       return;
     }
@@ -1249,7 +1377,7 @@ class AudioSpeechEngine {
         setTimeout(() => {
           this.isSpeechProducing = false;
           if (typeof AppCore !== 'undefined' && AppCore.state) {
-            if (AppCore.state.isRunning && !this.isSpeaking && !this.isReadingAloud && !this.isActionButtonLocked && !AppCore.state.isThinking && !AppCore.state.isProcessingInput) {
+            if (AppCore.state.isRunning && !this.isSpeaking && !this.isReadingAloud && !this.isActionButtonLocked && !AppCore.state.isThinking && !AppCore.state.isProcessingInput && !this.isExternalHardwareActive) {
               this.startListening();
             }
           }
@@ -1278,7 +1406,7 @@ class AudioSpeechEngine {
         setTimeout(() => {
           this.isSpeechProducing = false;
           if (typeof AppCore !== 'undefined' && AppCore.state) {
-            if (AppCore.state.isRunning && !this.isSpeaking && !this.isReadingAloud && !this.isActionButtonLocked && !AppCore.state.isThinking && !AppCore.state.isProcessingInput) {
+            if (AppCore.state.isRunning && !this.isSpeaking && !this.isReadingAloud && !this.isActionButtonLocked && !AppCore.state.isThinking && !AppCore.state.isProcessingInput && !this.isExternalHardwareActive) {
               this.startListening();
             }
           }
@@ -1293,7 +1421,7 @@ class AudioSpeechEngine {
         if (this.onSpeechEnd) this.onSpeechEnd();
         setTimeout(() => {
           this.isSpeechProducing = false;
-          if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning) {
+          if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isExternalHardwareActive) {
             this.startListening();
           }
         }, dynamicCooldown);
@@ -1311,7 +1439,7 @@ class AudioSpeechEngine {
       setTimeout(() => {
         this.isSpeechProducing = false;
         this.lastSpeechEndTime = Date.now();
-        if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isActionButtonLocked && !AppCore.state.isThinking) {
+        if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isActionButtonLocked && !AppCore.state.isThinking && !this.isExternalHardwareActive) {
           this.startListening();
         }
       }, dynamicCooldown);
@@ -1394,7 +1522,7 @@ class AudioSpeechEngine {
 
     setTimeout(() => {
       this.isSpeechProducing = false;
-      if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning) this.startListening();
+      if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isExternalHardwareActive) this.startListening();
     }, 500);
   }
 
@@ -1424,7 +1552,8 @@ class AudioSpeechEngine {
     this.recognition.interimResults = false;
 
     this.recognition.onstart = () => {
-      if (this.isSpeechProducing || this.isSpeaking || this.isReadingAloud) {
+      this.lastSpeechEventTime = Date.now();
+      if (this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isExternalHardwareActive) {
         try { this.recognition.abort(); } catch(e) {}
         this.isListening = false;
         this.isStarting = false;
@@ -1437,8 +1566,9 @@ class AudioSpeechEngine {
     };
 
     this.recognition.onresult = (event) => {
+      this.lastSpeechEventTime = Date.now();
       const isInputLocked = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isProcessingInput : false;
-      if (this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || isInputLocked) return;
+      if (this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || isInputLocked || this.isExternalHardwareActive) return;
       const lastIdx = event.results.length - 1;
       let rawText = event.results[lastIdx]?.[0]?.transcript?.trim() || '';
       if (!rawText) return;
@@ -1461,6 +1591,7 @@ class AudioSpeechEngine {
     };
 
     this.recognition.onerror = (e) => {
+      this.lastSpeechEventTime = Date.now();
       this.isStarting = false;
       this.lastMicErrorTime = Date.now();
       Logger.log(`[Mic] エラー: ${e.error}`, "warn");
@@ -1471,13 +1602,14 @@ class AudioSpeechEngine {
     };
 
     this.recognition.onend = () => {
+      this.lastSpeechEventTime = Date.now();
       this.isListening = false;
       this.isStarting = false;
       if (this.onListeningStatus) this.onListeningStatus(false);
 
       const isRunning = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
       const isInputLocked = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isProcessingInput : false;
-      if (!isRunning || this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || isInputLocked) return;
+      if (!isRunning || this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || isInputLocked || this.isExternalHardwareActive) return;
 
       if (this.restartTimer) clearTimeout(this.restartTimer);
 
@@ -1486,7 +1618,7 @@ class AudioSpeechEngine {
 
       this.restartTimer = setTimeout(() => {
         const canRestart = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
-        if (canRestart && !this.isSpeechProducing && !this.isSpeaking && !this.isListening) {
+        if (canRestart && !this.isSpeechProducing && !this.isSpeaking && !this.isListening && !this.isExternalHardwareActive) {
           this.startListening();
         }
       }, restartDelay);
@@ -1495,9 +1627,10 @@ class AudioSpeechEngine {
 
   startListening() {
     const isRunning = (typeof AppCore !== 'undefined' && AppCore.state) ? AppCore.state.isRunning : true;
-    if (!this.recognition || !isRunning || this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || this.isListening || this.isStarting) return;
+    if (!this.recognition || !isRunning || this.isSpeechProducing || this.isSpeaking || this.isReadingAloud || this.isActionButtonLocked || this.isListening || this.isStarting || this.isExternalHardwareActive) return;
     try {
       this.isStarting = true;
+      this.lastSpeechEventTime = Date.now();
       this.recognition.start();
     } catch(e) {
       this.isStarting = false;
@@ -1963,7 +2096,6 @@ const StorageManager = {
     return pattern.test(promptText);
   },
 
-  /* ★ ストレージ使用量計算（直近3日ハイブリッド管理対応） */
   getStorageUsage() {
     let totalBytes = 0, photoBytes = 0, chatBytes = 0, metaBytes = 0;
     const allKeys = Object.keys(localStorage);
@@ -2114,7 +2246,6 @@ const StorageManager = {
       daily.push(entry);
       localStorage.setItem(dailyKey, JSON.stringify(daily.slice(-1000)));
 
-      // 過去データ（写真・会話ログ）のIndexedDBハイブリッド自動退避
       LocalArchiveDB.sweepOldDataToArchive();
     } catch(e) {}
   },
@@ -2165,13 +2296,11 @@ const StorageManager = {
     return [];
   },
 
-  /* ★ 日記帳内表示用 非同期透過ログ取得（LocalStorage＋IndexedDB透過合流） */
   async getDailyLogsAsync(lifeDateKey, charId = null) {
     const curId = charId || getCurChar().id;
     const localLogs = this.getDailyLogs(lifeDateKey, curId);
     if (localLogs && localLogs.length > 0) return localLogs;
 
-    // 14日超過でLocalStorageにない場合はIndexedDBから非同期取得
     const archived = await LocalArchiveDB.getArchivedDailyLogs(lifeDateKey, curId);
     if (archived && Array.isArray(archived) && archived.length > 0) {
       return archived;
@@ -2179,7 +2308,6 @@ const StorageManager = {
     return [];
   },
 
-  /* ★ 写真の保存元帳（直近3日はLocalStorageへ同期保存、4日以前はIndexedDBへ自動退避） */
   addPhotoToDailyPool(photoBase64, userComment = "", customDateKey = null, charId = null) {
     if (!photoBase64) return;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -2202,7 +2330,6 @@ const StorageManager = {
       }
       this.setLastSharedPhoto(photoBase64);
 
-      // 写真とログの自動退避チェック
       LocalArchiveDB.sweepOldDataToArchive();
     } catch(e) {}
   },
@@ -2228,7 +2355,6 @@ const StorageManager = {
     } catch(e) { return []; }
   },
 
-  /* ★ 写真プールの非同期透過取得（LocalStorage直近分 ＋ IndexedDB退避分） */
   async getDailyPhotoPoolAsync(lifeDateKey, charId = null) {
     const curId = charId || getCurChar().id;
     const localPool = this.getDailyPhotoPool(lifeDateKey, curId);
@@ -2263,7 +2389,6 @@ const StorageManager = {
       const list = JSON.parse(localStorage.getItem(key)) || [];
       const curId = charId || getCurChar().id;
 
-      // 写真プールからメイン写真を動的解決（Base64二重保持の完全排除）
       return list.map(d => {
         if (!d) return d;
         const pool = this.getDailyPhotoPool(d.dateKey, curId);
@@ -2278,7 +2403,7 @@ const StorageManager = {
     const slimList = list.map(d => {
       const copy = { ...d };
       copy.hasPhoto = !!copy.photo;
-      delete copy.photo; // 写真Base64は絵日記に保存しない（写真プール1元管理）
+      delete copy.photo;
       return copy;
     });
     localStorage.setItem(key, JSON.stringify(slimList));
@@ -2302,7 +2427,6 @@ const StorageManager = {
     return list.find(d => d.dateKey === dateKey) || null;
   },
 
-  /* ★ 絵日記保存処理（写真Base64を埋め込まず、写真プールを参照する1元構造へ純化） */
   async saveDiary(entryText, customDateKey = null, customFullDate = null, photoData = null, currentLogCount = null, commentText = null, charId = null) {
     if (!entryText || entryText.length < 15) return false;
     const timeInfo = TimeProvider.getCurrentInfo();
@@ -2339,7 +2463,6 @@ const StorageManager = {
 
     const recordedLogCount = (currentLogCount !== null) ? currentLogCount : this.getDailyLogs(dateKey, cur.id).length;
 
-    // 写真データが渡された場合は写真プールにのみ保存（二重保存を防止）
     if (photoData && typeof photoData === 'string' && photoData.startsWith('data:image/')) {
       this.addPhotoToDailyPool(photoData, "絵日記メイン写真", dateKey, cur.id);
     }
@@ -2371,7 +2494,6 @@ const StorageManager = {
     const timeInfo = TimeProvider.getCurrentInfo();
     const cur = getCurChar();
 
-    // 写真プールにのみ原本を保存
     this.addPhotoToDailyPool(photoBase64, "写真を見せた記録", timeInfo.lifeLogKey, cur.id);
 
     let list = this.loadAllDiaries(cur.id);
@@ -2400,7 +2522,6 @@ const StorageManager = {
     return list.length > 1 ? list[1] : null;
   },
 
-  /* ★ 完全バックアップ書き出し（LocalStorage直近分 ＋ IndexedDB退避過去ログ・過去写真を完全統合） */
   async downloadDataPackage() {
     const cur = getCurChar();
     const curId = cur.id;
@@ -2412,7 +2533,6 @@ const StorageManager = {
     const charDailyLogs = {};
     const allKeys = Object.keys(localStorage);
 
-    // 1. LocalStorage分を取得
     for (const k of allKeys) {
       if (curId === 'kuro') {
         if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_')) {
@@ -2431,7 +2551,6 @@ const StorageManager = {
       }
     }
 
-    // 2. スマホIndexedDBに退避された過去ログおよび過去写真を合流
     try {
       const archivedLogs = await LocalArchiveDB.getAllArchivedDailyLogs(curId);
       for (const ak in archivedLogs) {
@@ -2448,7 +2567,7 @@ const StorageManager = {
       }
     } catch(e) {}
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.3";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.4";
 
     const pkg = {
       format: "kuro_pure_data_package_v4",
@@ -2496,7 +2615,6 @@ const StorageManager = {
     Logger.log(`[Backup] ✅ ${cur.name}専用 完全統合データ書き出し完了`, "success");
   },
 
-  /* ★ 新設：記憶帳・音声認識辞書のみの安全マージ更新（会話や写真に一切触れない） */
   async importAndMergeMemoriesAndDictionaryPackage(data) {
     if (!data || typeof data !== 'object') throw new Error("無効なデータ形式です。");
 
@@ -2504,7 +2622,6 @@ const StorageManager = {
     let updatedMemCount = 0;
     let updatedDictCount = 0;
 
-    // 1. 記憶帳のマージ
     if (Array.isArray(data.memories) && data.memories.length > 0) {
       const currentMemories = this.loadMemories([], targetCharId);
       const memorySet = new Set([...data.memories, ...currentMemories]);
@@ -2512,7 +2629,6 @@ const StorageManager = {
       updatedMemCount = data.memories.length;
     }
 
-    // 2. 音声認識辞書のマージ
     if (Array.isArray(data.customDictionary) && data.customDictionary.length > 0) {
       const currentDict = this.loadCustomDictionary();
       const dictMap = new Map();
@@ -2531,11 +2647,9 @@ const StorageManager = {
     return { success: true, updatedMemCount, updatedDictCount };
   },
 
-  /* ★ 完全復元処理（機種変・端末初期化用：LocalStorageとIndexedDBへ安全振り分け） */
   async importAndReplaceDataPackage(data) {
     if (!data || typeof data !== 'object') throw new Error("無効なバックアップデータです。");
 
-    // 記憶帳単体ファイルの場合は単体マージへ自動誘導
     if (data.format === 'kuro_memories_dict_package_v1') {
       return await this.importAndMergeMemoriesAndDictionaryPackage(data);
     }
@@ -2549,14 +2663,12 @@ const StorageManager = {
       localStorage.setItem('kuro_active_character', targetCharId);
     }
 
-    // 1. 記憶帳
     if (Array.isArray(data.memories)) {
       const currentMemories = this.loadMemories([], targetCharId);
       const memorySet = new Set([...data.memories, ...currentMemories]);
       this.saveMemories(Array.from(memorySet), targetCharId);
     }
 
-    // 2. お顔帳
     if (Array.isArray(data.faceDirectory)) {
       const currentFaces = this.loadFaceDirectory(targetCharId);
       const faceMap = new Map();
@@ -2570,12 +2682,10 @@ const StorageManager = {
       this.saveFaceDirectory(Array.from(faceMap.values()), targetCharId);
     }
 
-    // 3. 音声認識辞書
     if (Array.isArray(data.customDictionary)) {
       this.saveCustomDictionary(data.customDictionary);
     }
 
-    // 4. 絵日記（Base64写真を除去して1元化保存）
     if (Array.isArray(data.diaries)) {
       const existingDiaries = this.loadAllDiaries(targetCharId);
       const diaryMap = new Map();
@@ -2591,7 +2701,6 @@ const StorageManager = {
         if (!d.partnerComment && d.kuroComment) d.partnerComment = d.kuroComment;
         if (!d.kuroComment && d.partnerComment) d.kuroComment = d.partnerComment;
 
-        // 写真Base64が含まれていた場合は写真プールへ救出
         if (d.photo && typeof d.photo === 'string' && d.photo.startsWith('data:image/')) {
           this.addPhotoToDailyPool(d.photo, "インポート復元写真", d.dateKey, targetCharId);
           d.hasPhoto = true;
@@ -2605,14 +2714,12 @@ const StorageManager = {
       this.saveAllDiaries(mergedDiaries, targetCharId);
     }
 
-    // 5. タイムライン表示用直近ログ
     if (Array.isArray(data.recentLogs)) {
       const recentKey = this._getCharSpecificKey(DATA_KEYS.RECENT_LOGS, targetCharId);
       const cleanedRecent = data.recentLogs.map(l => this.cleanChatEntry(l)).filter(Boolean);
       localStorage.setItem(recentKey, JSON.stringify(cleanedRecent.slice(-30)));
     }
 
-    // 6. 設定
     if (data.settings && typeof data.settings === 'object') {
       const s = data.settings;
       if (s.speakerId) {
@@ -2637,7 +2744,6 @@ const StorageManager = {
       if (s.eyelidCoords) this.saveEyelidCoords(s.eyelidCoords);
     }
 
-    // 7. 会話ログの振り分け（直近14日 ➔ LocalStorage / 15日以前 ➔ IndexedDB）
     const now = new Date();
     const logCutoffTime = now.getTime() - (14 * 24 * 60 * 60 * 1000);
 
@@ -2656,11 +2762,9 @@ const StorageManager = {
           const logDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
 
           if (logDate < logCutoffTime) {
-            // IndexedDBへ直接退避格納
             await LocalArchiveDB.archiveDailyLogs(dateStr, cleanedImportLogs, targetCharId);
             localStorage.removeItem(k);
           } else {
-            // LocalStorageへ格納
             const existingLogs = JSON.parse(localStorage.getItem(k) || '[]').map(l => this.cleanChatEntry(l)).filter(Boolean);
             const mergedLogs = [...existingLogs];
             cleanedImportLogs.forEach(iLog => {
@@ -2674,7 +2778,6 @@ const StorageManager = {
       }
     }
 
-    // 8. 写真プールの振り分け（直近3日 ➔ LocalStorage / 4日以前 ➔ IndexedDB）
     const photoCutoffTime = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2).getTime();
 
     if (data.dailyPhotoPools) {
@@ -2691,11 +2794,9 @@ const StorageManager = {
           const photoDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
 
           if (photoDate < photoCutoffTime) {
-            // IndexedDBへ直接退避格納
             await LocalArchiveDB.archiveDailyPhotos(dateStr, importPhotos, targetCharId);
             localStorage.removeItem(k);
           } else {
-            // LocalStorageへ格納
             const existingPhotos = JSON.parse(localStorage.getItem(k) || '[]');
             const mergedPhotos = [...existingPhotos];
             importPhotos.forEach(iP => {
