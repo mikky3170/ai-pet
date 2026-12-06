@@ -1,11 +1,23 @@
-// [基盤データ管理エンジン] 作業版 Rev.1
+// [基盤データ管理エンジン] 作業版 Rev.2
 /* ==========================================================================
    AIペット データ＆ストレージエンジン (storage_engine.js)
    - 【責務】時間・生活リズム、データ永続化、写真プール、会話ログ、IndexedDB自動退避
    - TimeProvider: 朝4:00生活日切り替え・夜20:00案内・リアルタイム日時生成
    - LocalArchiveDB: スマホ内巨大IndexedDB自動退避（写真: 4日以前 / 会話: 15日以前）
    - StorageManager: 写真プール1元管理、絵日記、お顔名簿、完全バックアップ＆復元
+   - 【マルチキャラクター対応】クロちゃん・シロくん・みーちゅ完全分離・安全隔離
    ========================================================================== */
+
+/* ==========================================================================
+   共通キャラクター取得ヘルパー（グローバル純化エクスポート）
+   ========================================================================== */
+function getCurChar() {
+  const id = localStorage.getItem('kuro_active_character') || 'kuro';
+  if (id === 'shiro' && window.Character_Shiro) return window.Character_Shiro;
+  if (id === 'meechu' && window.Character_Meechu) return window.Character_Meechu;
+  return window.Character_Kuro || { id: 'kuro', name: 'クロ', title: 'クロちゃん', ownerCall: 'おやびん' };
+}
+window.getCurChar = getCurChar;
 
 /* ==========================================================================
    MODULE 0.3: スマホ内IndexedDB自動退避エンジン（LocalArchiveDB）
@@ -202,7 +214,7 @@ const LocalArchiveDB = {
             const targetDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
 
             if (targetDate < photoCutoffTime) {
-              const charId = k.includes('_shiro_') ? 'shiro' : 'kuro';
+              const charId = k.includes('_shiro_') ? 'shiro' : (k.includes('_meechu_') ? 'meechu' : 'kuro');
               const raw = localStorage.getItem(k);
               if (raw) {
                 const photos = JSON.parse(raw);
@@ -237,7 +249,7 @@ const LocalArchiveDB = {
             const logDate = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
 
             if (logDate < logCutoffTime) {
-              const charId = k.includes('_shiro_') ? 'shiro' : 'kuro';
+              const charId = k.includes('_shiro_') ? 'shiro' : (k.includes('_meechu_') ? 'meechu' : 'kuro');
               const raw = localStorage.getItem(k);
               if (raw) {
                 const logs = JSON.parse(raw);
@@ -302,16 +314,24 @@ const TimeProvider = {
       const isEvening = (hours >= 20 || isLateNight);
 
       const curChar = getCurChar();
-      const suffix = curChar.id === 'shiro' ? 'ホ！' : 'ニャ！';
-      const clockSuffix = curChar.id === 'shiro' ? 'だホ！' : 'ニャン🐾';
+      let suffix = 'ニャ！';
+      let clockSuffix = 'ニャン🐾';
+
+      if (curChar.id === 'shiro') {
+        suffix = 'ホ！';
+        clockSuffix = 'だホ！';
+      } else if (curChar.id === 'meechu') {
+        suffix = 'ばい♡';
+        clockSuffix = 'ばい♡🐾';
+      }
 
       return {
         now, year, month, date, hours, minutes, dayOfWeek, clock, logKey, fullDate,
         headerDisplay, topDateDisplay,
-        spokenClock: `いまは、${hours}時${minutes === 0 ? 'ちょうど' : minutes + '分'}だ${clockSuffix}`,
-        spokenDate: `きょうは、${month}月${date}日、${dayOfWeek}曜日だ${suffix}`,
-        clockDisplay: `いまは ${hours}時${pad(minutes)}分 だ${clockSuffix}`,
-        dateDisplay: `きょうは ${month}月${date}日 (${dayOfWeek}曜日) だ${suffix}`,
+        spokenClock: `いまは、${hours}時${minutes === 0 ? 'ちょうど' : minutes + '分'}${clockSuffix}`,
+        spokenDate: `きょうは、${month}月${date}日、${dayOfWeek}曜日${suffix}`,
+        clockDisplay: `いまは ${hours}時${pad(minutes)}分 ${clockSuffix}`,
+        dateDisplay: `きょうは ${month}月${date}日 (${dayOfWeek}曜日) ${suffix}`,
         isLateNight, isEvening, lifeLogKey, lifeFullDate
       };
     } catch (e) {
@@ -381,10 +401,10 @@ const TimeProvider = {
         const dateP = k.replace(`kuro_daily_photos_${activeId}_`, '');
         if (/^\d{4}-\d{2}-\d{2}$/.test(dateP)) dateSet.add(dateP);
       } else if (activeId === 'kuro') {
-        if (k.startsWith('kuro_daily_logs_') && !k.includes('_shiro_')) {
+        if (k.startsWith('kuro_daily_logs_') && !k.includes('_shiro_') && !k.includes('_meechu_')) {
           const dateK = k.replace('kuro_daily_logs_', '');
           if (/^\d{4}-\d{2}-\d{2}$/.test(dateK)) dateSet.add(dateK);
-        } else if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_')) {
+        } else if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_') && !k.includes('_meechu_')) {
           const dateP = k.replace('kuro_daily_photos_', '');
           if (/^\d{4}-\d{2}-\d{2}$/.test(dateP)) dateSet.add(dateP);
         }
@@ -933,7 +953,9 @@ const StorageManager = {
       const parsed = JSON.parse(localStorage.getItem(key));
       if (Array.isArray(parsed) && parsed.length > 0) return parsed;
     } catch(e) {}
-    const cur = charId ? (charId === 'shiro' ? window.Character_Shiro : window.Character_Kuro) : getCurChar();
+    const cur = charId 
+      ? (charId === 'shiro' ? window.Character_Shiro : (charId === 'meechu' ? window.Character_Meechu : window.Character_Kuro)) 
+      : getCurChar();
     const initList = defaultMemories || (cur && cur.defaultMemories) || [];
     this.saveMemories(initList, charId);
     return initList;
@@ -974,6 +996,7 @@ const StorageManager = {
     const txt = diary.content.trim();
     if (txt.includes("今日はおやびんと写真を見せ合って楽しかったニャン♪") && txt.length < 50) return false;
     if (txt.includes("今日は助手と写真を見せ合って楽しかったホ！") && txt.length < 50) return false;
+    if (txt.includes("今日はあなたと一緒にお写真ば眺めて、温かい時間を過ごしたばい♡") && txt.length < 50) return false;
     return (txt.length >= 30);
   },
 
@@ -992,17 +1015,19 @@ const StorageManager = {
     const timeInfo = TimeProvider.getCurrentInfo();
     const dateKey = customDateKey || timeInfo.lifeLogKey;
     const fullDate = customFullDate || (customDateKey ? TimeProvider.formatDateKeyToFull(customDateKey) : timeInfo.lifeFullDate);
-    const cur = charId ? (charId === 'shiro' ? window.Character_Shiro : window.Character_Kuro) : getCurChar();
+    const cur = charId 
+      ? (charId === 'shiro' ? window.Character_Shiro : (charId === 'meechu' ? window.Character_Meechu : window.Character_Kuro)) 
+      : getCurChar();
 
     let cleanContent = entryText.replace(/https?:\/\/[^\s]+/gi, '');
     cleanContent = cur.cleanEnding ? cur.cleanEnding(cleanContent) : cleanContent;
     cleanContent = TextFormatter.formatDisplayText(cleanContent);
 
     let extractedComment = commentText;
-    const match = cleanContent.match(/(?:【?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?】?|🐾\s*クロのひとこと[:：]?|クロのひとこと[:：]?|ホウ博士のひとこと[:：]?|🦉\s*ホウ博士のひとこと[:：]?)\s*([^\n]+)/);
+    const match = cleanContent.match(/(?:【?(?:クロ|ホウ博士|シロ|みーちゅ|みーちゃん)の(?:ひとこと|一言|メッセージ)[:：]?】?|🐾\s*(?:クロ|みーちゅ)のひとこと[:：]?|クロのひとこと[:：]?|ホウ博士のひとこと[:：]?|みーちゅのひとこと[:：]?|🦉\s*ホウ博士のひとこと[:：]?|💋\s*みーちゅのひとこと[:：]?)\s*([^\n]+)/);
     if (match) {
       if (!extractedComment) extractedComment = match[1].trim();
-      cleanContent = cleanContent.replace(/(?:【?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?】?|🐾\s*クロのひとこと[:：]?|クロのひとこと[:：]?|ホウ博士のひとこと[:：]?|🦉\s*ホウ博士のひとこと[:：]?)\s*[^\n]+$/, '').trim();
+      cleanContent = cleanContent.replace(/(?:【?(?:クロ|ホウ博士|シロ|みーちゅ|みーちゃん)の(?:ひとこと|一言|メッセージ)[:：]?】?|🐾\s*(?:クロ|みーちゅ)のひとこと[:：]?|クロのひとこと[:：]?|ホウ博士のひとこと[:：]?|みーちゅのひとこと[:：]?|🦉\s*ホウ博士のひとこと[:：]?|💋\s*みーちゅのひとこと[:：]?)\s*[^\n]+$/, '').trim();
     }
 
     cleanContent = cleanContent.replace(/^【[^】]+】\s*\n*/u, '').trim();
@@ -1060,7 +1085,9 @@ const StorageManager = {
     const idx = list.findIndex(d => d.dateKey === timeInfo.lifeLogKey);
     const defTxt = cur.id === 'shiro'
       ? "今日は助手と写真を見せ合って楽しい時間を過ごしたホ！"
-      : "今日はおやびんと写真を見せ合って楽しかったニャン♪";
+      : (cur.id === 'meechu' 
+          ? "今日はあなたと一緒にお写真ば眺めて、温かい時間を過ごしたばい♡" 
+          : "今日はおやびんと写真を見せ合って楽しかったニャン♪");
 
     if (idx >= 0) {
       list[idx].hasPhoto = true;
@@ -1095,10 +1122,10 @@ const StorageManager = {
 
     for (const k of allKeys) {
       if (curId === 'kuro') {
-        if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_')) {
+        if (k.startsWith('kuro_daily_photos_') && !k.includes('_shiro_') && !k.includes('_meechu_')) {
           try { charDailyPhotos[k] = JSON.parse(localStorage.getItem(k)); } catch(e) {}
         }
-        if (k.startsWith('kuro_daily_logs_') && !k.includes('_shiro_')) {
+        if (k.startsWith('kuro_daily_logs_') && !k.includes('_shiro_') && !k.includes('_meechu_')) {
           try { charDailyLogs[k] = JSON.parse(localStorage.getItem(k)); } catch(e) {}
         }
       } else {
@@ -1127,7 +1154,7 @@ const StorageManager = {
       }
     } catch(e) {}
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.4";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.5";
 
     const pkg = {
       format: "kuro_pure_data_package_v4",
@@ -1310,7 +1337,7 @@ const StorageManager = {
     if (data.dailyChatLogs) {
       for (let k in data.dailyChatLogs) {
         if (!k.includes(`_${targetCharId}_`) && targetCharId !== 'kuro') continue;
-        if (targetCharId === 'kuro' && k.includes('_shiro_')) continue;
+        if (targetCharId === 'kuro' && (k.includes('_shiro_') || k.includes('_meechu_'))) continue;
 
         const match = k.match(/(\d{4}-\d{2}-\d{2})$/);
         const rawImportLogs = data.dailyChatLogs[k] || [];
@@ -1343,7 +1370,7 @@ const StorageManager = {
     if (data.dailyPhotoPools) {
       for (let k in data.dailyPhotoPools) {
         if (!k.includes(`_${targetCharId}_`) && targetCharId !== 'kuro') continue;
-        if (targetCharId === 'kuro' && k.includes('_shiro_')) continue;
+        if (targetCharId === 'kuro' && (k.includes('_shiro_') || k.includes('_meechu_'))) continue;
 
         const match = k.match(/(\d{4}-\d{2}-\d{2})$/);
         const importPhotos = data.dailyPhotoPools[k] || [];
@@ -1381,7 +1408,7 @@ window.StorageManager = StorageManager;
 (function() {
   setTimeout(() => {
     try {
-      ['kuro', 'shiro'].forEach(charId => {
+      ['kuro', 'shiro', 'meechu'].forEach(charId => {
         const rawDiaries = localStorage.getItem(charId === 'kuro' ? 'kuro_data_diaries' : `kuro_data_diaries_${charId}`);
         if (rawDiaries && rawDiaries.includes('data:image/')) {
           const list = JSON.parse(rawDiaries);
