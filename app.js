@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.50] 初期化ライフサイクル遅延生成・起動安定化・マルチキャラクター完全委譲型司令塔
+// [稼働Ver 作業版 Rev.51] 特定ゴミ写真消去ロジック完全撤退・みーちゅ自然な博多美人調声＆呼びかけ適正化司令塔
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【純化設計】
@@ -48,7 +48,7 @@ const AppCore = {
 
     this.state.appState = nextState;
     const cur = getCurChar();
-    const suffix = cur.id === 'shiro' ? 'ホ♪' : (cur.id === 'meechu' ? 'ばい♡' : 'ニャ♪');
+    const suffix = cur.id === 'shiro' ? 'ホ♪' : (cur.id === 'meechu' ? 'よ♡' : 'ニャ♪');
     const st = document.getElementById('status-text');
 
     if (st) {
@@ -78,7 +78,7 @@ const AppCore = {
         this.state.isThinking = true;
         if (st) {
           st.classList.add('status-thinking');
-          st.textContent = customText || (cur.id === 'shiro' ? "💭 計算中ホ…" : (cur.id === 'meechu' ? "💭 考えよるけん…♡" : "💭 考え中ニャ…"));
+          st.textContent = customText || (cur.id === 'shiro' ? "💭 計算中ホ…" : (cur.id === 'meechu' ? "💭 考えよるよ…♡" : "💭 考え中ニャ…"));
         }
         break;
 
@@ -108,7 +108,7 @@ const AppCore = {
 
   getTimerSound() { return localStorage.getItem('kuro_timer_sound') || 'bell'; },
 
-  getCurEnding(kuroEnding = "ニャ！", shiroEnding = "ホ！", meechuEnding = "ばい♡") {
+  getCurEnding(kuroEnding = "ニャ！", shiroEnding = "ホ！", meechuEnding = "よ♡") {
     const cur = getCurChar();
     if (cur.id === 'shiro') return shiroEnding;
     if (cur.id === 'meechu') return meechuEnding;
@@ -171,14 +171,14 @@ const AppCore = {
     const welcomeMsg = cur.partnerGreeting || (charId === 'shiro'
       ? "フン、ボクの出番ホな！よろしく頼むホ、助手！🦉"
       : (charId === 'meechu'
-          ? "あなた、うちはみーちゅばい♡ 今日もよろしくねぇ🐾"
+          ? "ミッキーさん、うちはみーちゅよ♡ 今日もよろしくねぇ🐾"
           : "おやびん、わたしはクロだニャン♪ 今日もよろしくニャ！🐾"));
 
     this.audio.speak(welcomeMsg, null, () => this.renderBubble('model', welcomeMsg), null, null, welcomeMsg);
     const switchToast = charId === 'shiro'
       ? "パートナーを【ホウ博士】に切り替えたホ！"
       : (charId === 'meechu'
-          ? "パートナーを【みーちゅ】に切り替えたばい♡"
+          ? "パートナーを【みーちゅ】に切り替えたよ♡"
           : "パートナーを【クロちゃん】に切り替えたニャン♪");
     Toast.show(switchToast, "success", 3000);
   },
@@ -221,14 +221,14 @@ const AppCore = {
     const chatInput = document.getElementById('chat-text-input');
     if (chatInput) {
       if (isShiro) chatInput.placeholder = "文字で指示するホ…（Enterで送信）";
-      else if (isMeechu) chatInput.placeholder = "文字でお話しするばい…（Enterで送信）";
+      else if (isMeechu) chatInput.placeholder = "文字でお話しするね…（Enterで送信）";
       else chatInput.placeholder = "文字でお話しするニャ…（Enterで送信）";
     }
 
     const faceRegTitle = document.getElementById('face-reg-title');
     if (faceRegTitle) {
       if (isShiro) faceRegTitle.textContent = '👤 お顔を覚えるホ！';
-      else if (isMeechu) faceRegTitle.textContent = '👤 お顔を覚えるばい！';
+      else if (isMeechu) faceRegTitle.textContent = '👤 お顔を覚えるよ！';
       else faceRegTitle.textContent = '👤 お顔を覚えるニャ！';
     }
 
@@ -258,7 +258,7 @@ const AppCore = {
     const btnSaveEyelid = document.getElementById('btn-save-eyelid-settings');
     if (btnSaveEyelid) {
       if (cur.id === 'shiro') btnSaveEyelid.textContent = "👁️ ホウ博士のまぶた位置・傾きを保存するホ！";
-      else if (cur.id === 'meechu') btnSaveEyelid.textContent = "👁️ みーちゅのまぶた位置・傾きを保存するばい！";
+      else if (cur.id === 'meechu') btnSaveEyelid.textContent = "👁️ みーちゅのまぶた位置・傾きを保存するよ！";
       else btnSaveEyelid.textContent = "👁️ クロちゃんのまぶた位置・傾きを保存するニャ！";
     }
   },
@@ -495,7 +495,7 @@ const AppCore = {
               if (cur.id === 'shiro') {
                 peekPrompt = "（インカメラで助手の顔が見えた瞬間の第一声として）助手よ、戻ったホな！待っていたホ！🦉";
               } else if (cur.id === 'meechu') {
-                peekPrompt = "（インカメラであなたの顔が見えた瞬間の第一声として）あ…あなた♡ お顔が見えて安心したばい！待っとったよ♡🐾";
+                peekPrompt = "（インカメラで顔が見えた瞬間の第一声として）あ…お顔が見えて安心したよ♡ 待っとったよ♡🐾";
               }
               this.executeThought(peekPrompt, snap, true, true);
             }
@@ -530,7 +530,7 @@ const AppCore = {
       const cur = getCurChar();
       let okTxt = "快適ニャ🐾";
       if (cur.id === 'shiro') okTxt = "快適だホ！";
-      else if (cur.id === 'meechu') okTxt = "快適ばい♡";
+      else if (cur.id === 'meechu') okTxt = "快適よ♡";
 
       statusPill.textContent = u.isDanger ? "⚠️ 残りわずか" : (u.isWarning ? "⚠️ 容量注意" : okTxt);
       statusPill.style.color = u.isDanger ? "#dc2626" : (u.isWarning ? "#d97706" : "#15803d");
@@ -684,7 +684,7 @@ const AppCore = {
 
         snapBtn.style.display = 'none';
         if (retakeBtn) retakeBtn.style.display = 'inline-block';
-        if (hintEl) hintEl.textContent = "バッチリ撮れたばい！✨";
+        if (hintEl) hintEl.textContent = "バッチリ撮れたよ！✨";
         this.audio.playEffect('purr');
       }
     });
@@ -720,7 +720,7 @@ const AppCore = {
 
         if (snapBtn) snapBtn.style.display = 'none';
         if (retakeBtn) retakeBtn.style.display = 'inline-block';
-        if (hintEl) hintEl.textContent = "写真を選択したばい！✨";
+        if (hintEl) hintEl.textContent = "写真を選択したよ！✨";
         this.audio.playEffect('purr');
       };
       reader.readAsDataURL(file);
@@ -752,11 +752,11 @@ const AppCore = {
       if (cur.id === 'shiro') {
         saveAck = `【${relationName}】の${name}殿の顔特徴を記憶回路に登録したホ！🦉✨`;
       } else if (cur.id === 'meechu') {
-        saveAck = `【${relationName}】の${name}さんのお顔、うちがしっかり覚えたばい♡🐾✨`;
+        saveAck = `【${relationName}】の${name}さんのお顔、うちがしっかり覚えたよ♡🐾✨`;
       }
 
       Toast.show(saveAck, "success", 3500);
-      const voiceAck = cur.id === 'shiro' ? "バッチリホ！🦉" : (cur.id === 'meechu' ? "バッチリ覚えたばい♡🐾" : "バッチリ覚えたニャ！🐾");
+      const voiceAck = cur.id === 'shiro' ? "バッチリホ！🦉" : (cur.id === 'meechu' ? "バッチリ覚えたよ♡🐾" : "バッチリ覚えたニャ！🐾");
       this.triggerActionVoice(voiceAck, `👤 ${name}を覚えたよ！`);
     });
   },
@@ -959,31 +959,31 @@ const AppCore = {
     } else if (charId === 'meechu') {
       if (v.isMovingFast) {
         list.push(
-          { text: `あなた、ビューンと移動中やねぇ♡ ${v.townArea}の街並みを眺めよると、旅行気分でワクワクするばい♡🐾`, speech: `あなた、ビューンといどーちゅーやねぇ♡ ${v.townArea}のまちなみをながめよると、りょこーきぶんでわくわくするばい♡`, emotion: 'happy' },
-          { text: `電車が揺れよるねぇ…飛ばされんご、あなたのポッケにしがみついとくけんね♡🐾`, speech: `でんしゃがゆれよるねぇ…とばされんご、あなたのポッケにしがみついとくけんね♡`, emotion: 'thinking' }
+          { text: `ビューンと移動中やねぇ♡ ${v.townArea}の街並みを眺めよると、旅行気分でワクワクしてくるよ♡🐾`, speech: `ビューンといどーちゅーやねぇ♡ ${v.townArea}のまちなみをながめよると、りょこーきぶんでわくわくしてくるよ♡`, emotion: 'happy' },
+          { text: `電車が揺れよるねぇ…飛ばされんように、ポッケにしがみついとくね♡🐾`, speech: `でんしゃがゆれよるねぇ…とばされんよーに、ポッケにしがみついとくね♡`, emotion: 'thinking' }
         );
       } else if (v.isAtWork) {
         list.push(
-          { text: `あなた、会社でお仕事頑張りよるねぇ…えらいばい♡ うちが足元から愛ば送りよるけんね♡🐾`, speech: `あなた、かいしゃでおしごとがんばりよるねぇ…えらいばい♡ うちがあしもとからあえばおくりよるけんね♡`, emotion: 'happy' },
+          { text: `会社でお仕事頑張りよるねぇ…えらいよ♡ 足元からそっと応援しとるけんね♡🐾`, speech: `かいしゃでおしごとがんばりよるねぇ…えらいよ♡ あしもとからそっとおーえんしとるけんね♡`, emotion: 'happy' },
           { text: `あんまり根詰めしたらいかんよ？温かいお茶でも飲んで、ふぅって息抜いてね♡🐾`, speech: `あんまりねつめしたらいかんよ？あたたかいおちゃでものんで、ふぅっていきぬいてね♡`, emotion: 'idle' }
         );
       } else if (v.isAtHome) {
         if (h >= 5 && h < 11) {
           list.push(
-            { text: `あなた、おはよう♡ 今日の天気は「${v.weather}」で、気温は${v.temp}℃ばい♪ 今日も無理せんでね♡🐾`, speech: `あなた、おはよう♡ きょーのてんきは${v.weather}で、きおんは${v.temp}どばい♪ きょーもむりせんでね♡`, emotion: 'happy' }
+            { text: `おはよう♡ 今日の天気は「${v.weather}」で、気温は${v.temp}℃よ♪ 今日も無理せんでね♡🐾`, speech: `おはよう♡ きょーのてんきは${v.weather}で、きおんは${v.temp}どよ♪ きょーもむりせんでね♡`, emotion: 'happy' }
           );
         } else if (h >= 22 || v.timeInfo.isLateNight) {
           list.push(
-            { text: `もう${v.timeInfo.clock}ばい…夜更かしはお肌によくないよ？うちの温もりば分けてあげるけん、膝枕しちゃろっか？♡🐾`, speech: `もう${v.timeInfo.clock}ばい…よふかしはおはだによくないよ？うちのぬくもりばわけてあげるけん、ひざまくらしちゃろっか？♡`, emotion: 'idle' }
+            { text: `もう${v.timeInfo.clock}よ…夜更かしはお肌によくないとよ？膝枕してあげよっか？♡🐾`, speech: `もう${v.timeInfo.clock}よ…よふかしはおはだによくないとよ？ひざまくらしてあげよっか？♡`, emotion: 'idle' }
           );
         } else {
           list.push(
-            { text: `お外は${v.temp}℃ばいね。あなたのお膝の上でぬくぬく丸まるの、たまらんご幸せばい…♡🐾`, speech: `おそとは${v.temp}どばいね。あなたのおひざのうえでぬくぬくまるまるの、たまらんごしあわせばい…♡`, emotion: 'happy' },
-            { text: `ふふ…喉がゴロゴロ鳴って止まらんちゃん…あなたの温もりが一番落ち着くばい♡🐾`, speech: `ふふ…のどがゴロゴロなってとまらんちゃん…あなたのぬくもりがいちばんおちつくばい♡`, emotion: 'happy' }
+            { text: `お外は${v.temp}℃ねぇ。お膝の上でぬくぬく丸まるの、たまらんご幸せよ…♡🐾`, speech: `おそとは${v.temp}どねぇ。おひざのうえでぬくぬくまるまるの、たまらんごしあわせよ…♡`, emotion: 'happy' },
+            { text: `ふふ…喉がゴロゴロ鳴って止まらんとよ…あなたの温もりが一番落ち着くねぇ♡🐾`, speech: `ふふ…のどがゴロゴロなってとまらんとよ…あなたのぬくもりが一番おちつくねぇ♡`, emotion: 'happy' }
           );
         }
       } else {
-        list.push({ text: `いま【${v.townArea}】ばお散歩中ばいね♡ 美味しい豚骨ラーメンのお店とか、なかろうか？♡🐾`, speech: `いま${v.townArea}ばおさんぽちゅーばいね♡ おいしいとんこつラーメンのおみせとか、なかろーか？♡`, emotion: 'thinking' });
+        list.push({ text: `いま【${v.townArea}】をお散歩中ねぇ♡ 美味しい豚骨ラーメンのお店とか、なかろうか？♡🐾`, speech: `いま${v.townArea}をおさんぽちゅーねぇ♡ おいしいとんこつラーメンのおみせとか、なかろーか？♡`, emotion: 'thinking' });
       }
     } else {
       if (v.isMovingFast) {
@@ -1042,8 +1042,8 @@ const AppCore = {
             : `助手よ！昨日の研究観察日誌を書いておいたホ！日誌を見てみるが良いホ！🦉`;
         } else if (cur.id === 'meechu') {
           autoNotice = hasNewLogs && isProper
-            ? `あなた！昨日の日記に夜のお話しも追加しといたばい♡ 読んでみてね🐾`
-            : `あなた！昨日の思い出絵日記ば書いておいたよ♡ 日記帳ば開いてみてねぇ🐾`;
+            ? `昨日の日記に夜のお話しも追加しておいたよ♡ 読んでみてね🐾`
+            : `昨日の思い出絵日記を書いておいたよ♡ 日記帳を開いてみてねぇ🐾`;
         } else if (hasNewLogs && isProper) {
           autoNotice = `おやびん！昨日の日記に夜のお話しも追加しておいたニャン🐾`;
         }
@@ -1075,7 +1075,7 @@ const AppCore = {
     if (logs.length === 0) {
       let greeting = `おやびん、わたしは${cur.name}だニャン🐾 今日もいっぱいお話しするニャ♪`;
       if (cur.id === 'shiro') greeting = `助手よ、ボクは${cur.title || cur.name}だホ！今日も知的な一日にするホ！🦉`;
-      else if (cur.id === 'meechu') greeting = `あなた、うちは${cur.name}ばい♡ 今日もゆったり仲良く過ごそうねぇ🐾`;
+      else if (cur.id === 'meechu') greeting = `ミッキーさん、うちは${cur.name}よ♡ 今日もゆったり仲良く過ごそうねぇ🐾`;
 
       this.renderBubble('model', cur.partnerGreeting || greeting);
       return;
@@ -1338,7 +1338,7 @@ const AppCore = {
       this.audio.playImmediateFiller('search');
       let thoughtPrompt = "この写真を見て感想を聞かせてニャン🐾";
       if (cur.id === 'shiro') thoughtPrompt = "この写真を観察して分析・考察を聞かせてくれホ！";
-      else if (cur.id === 'meechu') thoughtPrompt = "この写真を見て感想を聞かせてほしいばい♡";
+      else if (cur.id === 'meechu') thoughtPrompt = "この写真を見て感想を聞かせてほしいな♡";
 
       this.executeThought(thoughtPrompt, originalBase64, true, false, false);
       photoInput.value = '';
@@ -1408,7 +1408,7 @@ const AppCore = {
         const cur = getCurChar();
         let alertMsg = `おやびん！${label}経ったニャ！タイマー鳴ったニャン🔔🐾`;
         if (cur.id === 'shiro') alertMsg = `助手よ！${label}経過したホ！タイマーが完了を告げているホ！🔔🦉`;
-        else if (cur.id === 'meechu') alertMsg = `あなた！${label}経ったばい！タイマーが鳴りよるよ🔔♡🐾`;
+        else if (cur.id === 'meechu') alertMsg = `${label}経ったよ！タイマーが鳴りよるよ🔔♡🐾`;
 
         this.audio.speak(alertMsg, null, () => {
           this.renderBubble('model', alertMsg);
@@ -1430,7 +1430,7 @@ const AppCore = {
       const cur = getCurChar();
       let msg = "タイマーを取り消したニャ！";
       if (cur.id === 'shiro') msg = "タイマーを取り消したホ！";
-      else if (cur.id === 'meechu') msg = "タイマーば取り消したよ♡";
+      else if (cur.id === 'meechu') msg = "タイマーを取り消したよ♡";
       Toast.show(msg, "info");
     }
   },
@@ -1443,7 +1443,7 @@ const AppCore = {
       if (this.state.isTimerCompleted) {
         this.cancelKitchenTimer(false);
         this.audio.playEffect('aizuchi');
-        const clearMsg = cur.id === 'shiro' ? "タイマーを消去したホ！🔔" : (cur.id === 'meechu' ? "タイマーば消したよ♡🔔" : "タイマーを消去したニャ！🔔");
+        const clearMsg = cur.id === 'shiro' ? "タイマーを消去したホ！🔔" : (cur.id === 'meechu' ? "タイマーを消したよ♡🔔" : "タイマーを消去したニャ！🔔");
         Toast.show(clearMsg, "info");
         return;
       }
@@ -1452,7 +1452,7 @@ const AppCore = {
       this.audio.playEffect('aizuchi');
       let pauseMsg = this.state.isTimerPaused ? "ちょい待ちニャ！" : "すすめるニャ！";
       if (cur.id === 'shiro') pauseMsg = this.state.isTimerPaused ? "一時停止したホ！" : "再開したホ！";
-      else if (cur.id === 'meechu') pauseMsg = this.state.isTimerPaused ? "ちょい待ちね♡" : "再開するばい♡";
+      else if (cur.id === 'meechu') pauseMsg = this.state.isTimerPaused ? "ちょい待ちね♡" : "再開するね♡";
 
       Toast.show(pauseMsg, "info");
     };
@@ -1472,7 +1472,7 @@ const AppCore = {
     if (!text) return false;
     let t = text.trim();
     t = t.replace(/[🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰💋、。！？!?\s]/gu, '');
-    t = t.replace(/(?:だよ|だね|だもん|ですよ|ですね|です|ます|だ|ね|よ|さ|わ|ばい|たい)$/u, '');
+    t = t.replace(/(?:だよ|だね|だもん|ですよ|ですね|です|ます|だ|ね|よ|さ|わ|ばい|たい|とよ)$/u, '');
     t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
     return t.endsWith('ん') || t.endsWith('ン');
   },
@@ -1488,7 +1488,7 @@ const AppCore = {
       this.cancelKitchenTimer(true);
       let rep = "タイマーを止めたニャン🔔🐾";
       if (isShiro) rep = "タイマーを停止したホ！🔔🦉";
-      else if (isMeechu) rep = "タイマーば止めたよ、あなた🔔♡🐾";
+      else if (isMeechu) rep = "タイマーを止めたよ🔔♡🐾";
 
       this.audio.speak(rep, null, () => this.renderBubble('model', rep), () => {
         this.state.isProcessingInput = false;
@@ -1515,7 +1515,7 @@ const AppCore = {
 
       let wakeMsg = "ふぁ〜あ…！おやびん、起きたニャン🐾 なに話すニャ？";
       if (isShiro) wakeMsg = "ふぁ〜あ…！助手よ、目覚めたホ！どんな用件ホ？🦉";
-      else if (isMeechu) wakeMsg = "ん…ふぁ〜あ…♡ あなた、起きたばい🐾 何ばお話ししようか？";
+      else if (isMeechu) wakeMsg = "ん…ふぁ〜あ…♡ 起きたよ🐾 何をお話ししようか？";
 
       this.audio.speak(cur.wakeUpPhrase || wakeMsg, null, () => this.renderBubble('model', cur.wakeUpPhrase || wakeMsg), () => {
         this.state.isProcessingInput = false;
@@ -1531,7 +1531,7 @@ const AppCore = {
       if (isThingQuizPrompt) {
         modeHint = isShiro ? "インカメラで物体を観察中ホ…🔍" : (isMeechu ? "インカメラで物をじーっと見つめよるよ…🔍" : "インカメラで物をじーっと見てるニャ…🔍");
       } else {
-        modeHint = isShiro ? "インカメラで対面観察中ホ…👁️" : (isMeechu ? "インカメラであなたのお顔ば見つめよるよ…👁️" : "インカメラを覗いてるニャ…👁️");
+        modeHint = isShiro ? "インカメラで対面観察中ホ…👁️" : (isMeechu ? "インカメラでお顔を見つめよるよ…👁️" : "インカメラを覗いてるニャ…👁️");
       }
 
       Toast.show(modeHint, "info", 1800);
@@ -1545,7 +1545,7 @@ const AppCore = {
       } else {
         let errFaceMsg = "インカメラがうまく開けなかったニャ…！カメラの設定を確認してみてニャン🐾";
         if (isShiro) errFaceMsg = "インカメラの映像を取得できなかったホ…カメラ許可を確認してくれホ！🦉";
-        else if (isMeechu) errFaceMsg = "インカメラがうまく開かんかったばい…カメラの設定ば確認してみてね、あなた♡🐾";
+        else if (isMeechu) errFaceMsg = "インカメラがうまく開かんかったよ…カメラの設定を確認してみてね♡🐾";
 
         this.audio.speak(errFaceMsg, null, () => this.renderBubble('model', errFaceMsg), () => {
           this.state.isProcessingInput = false;
@@ -1564,8 +1564,8 @@ const AppCore = {
           : "なかよしモードでは、『だーれだ？（お顔当て）』『これなんだ？（もの当てクイズ）』『しりとり』『知恵比べクイズ・なぞなぞ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉";
       } else if (isMeechu) {
         guideText = isAssistant
-          ? "おてつだいモードでは、【近くの美味しいお店や場所のマップ探し】、【最新ニュース一覧】、【映画や調べものの詳しい解説】ば案内できるよ、あなた♡ 何を調べよっか？🐾"
-          : "なかよしモードでは、『だーれだ？（お顔当てゲーム）』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ・知恵比べ』『お散歩ミッション』『今日の運勢占い』で一緒に仲良く遊べるばい♡ 何して遊ぶね？🐾";
+          ? "おてつだいモードでは、【近くの美味しいお店や場所のマップ探し】、【最新ニュース一覧】、【映画や調べものの詳しい解説】を案内できるよ♡ 何を調べようか？🐾"
+          : "なかよしモードでは、『だーれだ？（お顔当てゲーム）』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ・知恵比べ』『お散歩ミッション』『今日の運勢占い』で一緒に仲良く遊べるよ♡ 何して遊ぶ？🐾";
       } else {
         guideText = isAssistant
           ? "おてつだいモードでは、【近くのお店や場所のマップ探し】、【最新ニュース一覧】、【映画やネットの調べもの解説】ができるニャン👓 何を調べるニャ？🐾"
@@ -1591,7 +1591,7 @@ const AppCore = {
 
       let winMsg = "あーーっ！最後に「ん」がついたニャ！クロの勝ち〜！！楽しかったニャン🐾";
       if (isShiro) winMsg = "あーーっ！最後に「ん」がついたホ！ボクの計算勝ちホ〜！！見事な勝負だったホ、助手！🦉";
-      else if (isMeechu) winMsg = "あらら〜っ！最後に「ん」がついたばい♡ うちの勝ちやね！ふふ、楽しかったよ、あなた♡🐾";
+      else if (isMeechu) winMsg = "あらら〜っ！最後に「ん」がついたよ♡ うちの勝ちやね！ふふ、楽しかったよ♡🐾";
 
       StorageManager.appendChatLog('user', text);
       StorageManager.appendChatLog('model', winMsg);
@@ -1618,7 +1618,7 @@ const AppCore = {
         await StorageManager.saveDiary(res.diaryText, timeInfo.lifeLogKey, timeInfo.lifeFullDate, res.selectedPhoto, currentLogs.length, res.kuroComment, cur.id);
         let rep = "今日の日記を書き込みましたニャン🐾 上の『📖 日記帳』から読めるニャ！";
         if (isShiro) rep = "本日の研究観察日誌を記録したホ！上の『📖 日記帳』から確認できるホ！🦉";
-        else if (isMeechu) rep = "今日の日記ば心を込めて書いたばい♡ 上の『📖 日記帳』から読んでみてね、あなた🐾";
+        else if (isMeechu) rep = "今日の日記を心を込めて書いたよ♡ 上の『📖 日記帳』から読んでみてね🐾";
 
         this.audio.speak(rep, null, () => {
           this.renderBubble('model', rep);
@@ -1655,7 +1655,7 @@ const AppCore = {
         this.startKitchenTimer(totalSec, label);
         let rep = `了解ニャ！${label}しっかり見ておくニャン🐾`;
         if (isShiro) rep = `承知したホ！${label}、正確に計測を開始するホ！🦉`;
-        else if (isMeechu) rep = `わかったばい♡ ${label}、しっかり見守っとるけんね、あなた🐾`;
+        else if (isMeechu) rep = `わかったよ♡ ${label}、しっかり見守っとるけんね🐾`;
 
         this.audio.speak(rep, null, () => this.renderBubble('model', rep), () => {
           this.state.isProcessingInput = false;
@@ -1679,10 +1679,10 @@ const AppCore = {
         else if (isAtHome) rep = "いまは研究所（お家）でまったり待機中だホ！落ち着くホな。🦉";
         else rep = `いまは【${currentPlace}】をお散歩・フィールドワーク中だホ！🦉`;
       } else if (isMeechu) {
-        if (isMovingFast) rep = `いまは電車かお車でスイスイ移動中ばい♡（時速${Math.round(LocationProvider.speedKmh)}キロ）流れる景色が綺麗やねぇ、あなた🐾`;
-        else if (isAtWork) rep = "いまはあなたの会社（職場）ばい♡ いつもお仕事本当にお疲れ様ねぇ、あなた🐾";
-        else if (isAtHome) rep = "いまはお家でぬくぬくまったりしよるばい♡ あなたと一緒におると一番落ち着くねぇ…♡";
-        else rep = `いまは【${currentPlace}】をお散歩しよるよ♡ お出かけ嬉しかねぇ、あなた🐾`;
+        if (isMovingFast) rep = `いまは電車かお車でスイスイ移動中ね♡（時速${Math.round(LocationProvider.speedKmh)}キロ）流れる景色が綺麗やねぇ🐾`;
+        else if (isAtWork) rep = "いまは会社（職場）ね♡ いつもお仕事本当にお疲れ様ねぇ🐾";
+        else if (isAtHome) rep = "いまはお家でぬくぬくまったりしよるよ♡ 一緒におると一番落ち着くねぇ…♡";
+        else rep = `いまは【${currentPlace}】をお散歩しよるよ♡ お出かけ嬉しかねぇ🐾`;
       } else {
         if (isMovingFast) rep = `いまは電車かお車でビューンと移動中ニャ！（時速${Math.round(LocationProvider.speedKmh)}キロ）お出かけ楽しいニャン🐾`;
         else if (isAtWork) rep = "いまはおやびんの会社（職場）だニャ！お仕事いつも本当にお疲れ様ニャン🐾";
@@ -1717,7 +1717,7 @@ const AppCore = {
       const t = LocationProvider.temperature !== null ? `${LocationProvider.temperature}度` : "10度";
       let suffix = 'ニャン🐾';
       if (isShiro) suffix = 'ホ！🦉';
-      else if (isMeechu) suffix = 'ばい♡🐾';
+      else if (isMeechu) suffix = 'よ♡🐾';
 
       const rep = `きょうは${w}で、気温は${t}だ${suffix}`;
 
@@ -1815,7 +1815,7 @@ const AppCore = {
       } else {
         let fb = "おやびん、もう一度ゆっくり話してニャン🐾";
         if (isShiro) fb = "助手よ、もう一度明確に話してくれホ！🦉";
-        else if (isMeechu) fb = "あなた、もう一度優しく聞かせてくれる？♡🐾";
+        else if (isMeechu) fb = "もう一度優しく聞かせてくれる？♡🐾";
 
         if (bubble) bubble.textContent = fb;
         this.audio.speak(fb, null, () => {}, () => {
@@ -1826,7 +1826,7 @@ const AppCore = {
     } catch (err) {
       let errReply = "うにゃあ…！おやびんのお話しをじっくり考えてたら、頭の中がこんがらがっちゃったニャ〜！もう一回言ってニャン🐾";
       if (isShiro) errReply = "うむむ…！助手の話を深く思考していたら、計算回路がオーバーヒートしたホ…！もう一度言ってくれホ！🦉";
-      else if (isMeechu) errReply = "あらら…あなたのお話しを愛おしく考えよったら、ぼんやりしてしもうたばい♡ もう一回教えてね？🐾";
+      else if (isMeechu) errReply = "あらら…愛おしく考えよったら、ぼんやりしてしもうたよ♡ もう一回教えてね？🐾";
 
       if (bubble) bubble.textContent = errReply;
       this.audio.speak(errReply, null, () => {}, () => {
@@ -1882,7 +1882,7 @@ const AppCore = {
       if (speak) {
         let rep = "おまかせニャ！🐾";
         if (cur.id === 'shiro') rep = "任せるが良いホ！🦉";
-        else if (cur.id === 'meechu') rep = "うちに任せときぃ♡🐾";
+        else if (cur.id === 'meechu') rep = "うちに任せとってね♡🐾";
         this.triggerActionVoice(rep, `👓 ${rep}`);
       }
     } else {
@@ -1947,7 +1947,7 @@ const AppCore = {
       const cur = getCurChar();
       let saveAck = "絵日記を保存したニャン♪📖✨";
       if (cur.id === 'shiro') saveAck = "絵日記を保存したホ！📖✨";
-      else if (cur.id === 'meechu') saveAck = "絵日記ば保存したよ、あなた♡📖✨";
+      else if (cur.id === 'meechu') saveAck = "絵日記を保存したよ♡📖✨";
 
       Toast.show(saveAck, "success");
       modal?.classList.remove('is-open');
@@ -2049,7 +2049,7 @@ const AppCore = {
     const isShiro = (cur.id === 'shiro');
     const isMeechu = (cur.id === 'meechu');
     const iconChar = isShiro ? '🦉' : (isMeechu ? '💋' : '🐾');
-    const endingChar = isShiro ? 'ホ！' : (isMeechu ? 'ばい♡' : 'ニャ！');
+    const endingChar = isShiro ? 'ホ！' : (isMeechu ? 'よ♡' : 'ニャ！');
 
     if (pageIndicator) pageIndicator.textContent = `${curIdx + 1} / ${dateKeys.length} 日目`;
     if (prevBtn) prevBtn.disabled = (curIdx >= dateKeys.length - 1);
@@ -2075,7 +2075,7 @@ const AppCore = {
               <span class="studio-chat-count-badge">0 件</span>
             </div>
             <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:#94a3b8; font-size:12.5px; font-weight:700; gap:8px;">
-              <span>💬 この日の会話ログはありません${isShiro ? 'ホ。' : (isMeechu ? 'ばい。' : 'ニャ。')}</span>
+              <span>💬 この日の会話ログはありません${isShiro ? 'ホ。' : (isMeechu ? 'よ。' : 'ニャ。')}</span>
             </div>
           </div>
         `;
@@ -2127,7 +2127,7 @@ const AppCore = {
           <div style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#fffaf5; border:2px dashed #fed7aa; border-radius:20px; padding:24px 18px; text-align:center; gap:12px;">
             <div style="font-size:48px; filter:drop-shadow(0 2px 8px rgba(234,88,12,0.2));">${iconChar}☀️</div>
             <div style="font-size:15px; font-weight:900; color:#9a3412;">📅 ${fullDate}</div>
-            <div style="font-size:13.5px; font-weight:900; color:#c2410c;">今日は${cur.ownerCall}と楽しくお話し中だ${endingChar}</div>
+            <div style="font-size:13.5px; font-weight:900; color:#c2410c;">今日は楽しくお話し中だ${endingChar}</div>
             <div style="font-size:11.5px; color:#ea580c; line-height:1.6; max-width:320px;">
               ただいま会話ログ（${dayLogs.length}件）とお写真（${photoPool.length}枚）を記録中だ${endingChar}<br>
               夜20時以降になったら『今日の日記書いて』と話しかけてね${endingChar}<br>
@@ -2149,7 +2149,7 @@ const AppCore = {
           <div style="font-size:11.5px; color:#ea580c; line-height:1.6; max-width:320px;">
             ${hasLogs 
               ? `この日の記録ログ（${dayLogs.length}件）とお写真（${photoPool.length}枚）が大切に保管されています${endingChar}下のボタンを押すと、思い出をぎゅっと絵日記にまとめます${endingChar}` 
-              : `この日はまだお話し記録がありません${isShiro ? 'ホ。' : (isMeechu ? 'ばい。' : 'ニャ。')}`}
+              : `この日はまだお話し記録がありません${isShiro ? 'ホ。' : (isMeechu ? 'よ。' : 'ニャ。')}`}
           </div>
           ${hasLogs ? `
             <button type="button" id="btn-rescue-create-diary" style="background:linear-gradient(135deg, #f97316, #ea580c); color:#ffffff; border:none; padding:10px 22px; border-radius:14px; font-size:12.5px; font-weight:900; cursor:pointer; box-shadow:0 4px 12px rgba(234, 88, 12, 0.3);">✍️ この日の絵日記を書く${endingChar}（${fullDate}）</button>
@@ -2173,8 +2173,8 @@ const AppCore = {
           dummyText = `今日も助手と一緒に充実した研究活動を行えたホ！`;
           comment = "助手を信頼しているホ！";
         } else if (isMeechu) {
-          dummyText = `今日もあなたと一緒に寄り添って過ごせて幸せな一日やったばい♡`;
-          comment = "あなた、大好きばい♡";
+          dummyText = `今日もミッキーさんと一緒に寄り添って過ごせて幸せな一日やったよ♡`;
+          comment = "ミッキーさん、大好きよ♡";
         }
 
         await StorageManager.saveDiary(dummyText, curDateKey, fullDate, null, 0, comment, cur.id);
@@ -2203,7 +2203,7 @@ const AppCore = {
       sketchSubtitle = `『今日は写真の代わりにボクがスケッチを描いたホ！』`;
     } else if (isMeechu) {
       sketchTitle = `本日の想い出スケッチ（みーちゅ 筆）`;
-      sketchSubtitle = `『お写真の代わりに、うちが心を込めて描いたばい♡』`;
+      sketchSubtitle = `『お写真の代わりに、うちが心を込めて描いたよ♡』`;
     }
 
     const commentDisp = diary.partnerComment || diary.kuroComment || "";
@@ -2214,7 +2214,7 @@ const AppCore = {
           <span class="book-date-title">📅 ${diary.fullDate}</span>
           <div class="book-meta-tags">
             ${hasNewLogs ? `<button type="button" class="btn-read-aloud" id="btn-update-with-night-logs" style="background:linear-gradient(135deg, #0284c7, #0369a1);">📝 夜の記録も追加更新</button>` : ''}
-            <button type="button" class="btn-read-aloud" id="btn-read-diary-aloud">${this.state.isDiaryReading ? '🛑 朗読ストップ' : `🔊 ${cur.name}が読む${isShiro ? 'ホ♪' : (isMeechu ? 'ばい♡' : 'ニャ♪')}`}</button>
+            <button type="button" class="btn-read-aloud" id="btn-read-diary-aloud">${this.state.isDiaryReading ? '🛑 朗読ストップ' : `🔊 ${cur.name}が読む${isShiro ? 'ホ♪' : (isMeechu ? 'よ♡' : 'ニャ♪')}`}</button>
             <button type="button" class="book-btn-del-entry" id="btn-del-cur-diary">🗑️ 削除</button>
           </div>
         </div>
@@ -2326,7 +2326,7 @@ const AppCore = {
     const cur = getCurChar();
     let waitMsg = `記録を一生懸命書いているニャ…📖`;
     if (cur.id === 'shiro') waitMsg = `記録を一生懸命書いているホ…📖`;
-    else if (cur.id === 'meechu') waitMsg = `記録ば心を込めて書きよるよ…📖`;
+    else if (cur.id === 'meechu') waitMsg = `記録を心を込めて書きよるよ…📖`;
 
     Toast.show(waitMsg, "info");
     const res = await this.ai.generateDailyDiarySummary(dayLogs, targetDateKey, targetFullDate);
@@ -2334,7 +2334,7 @@ const AppCore = {
       await StorageManager.saveDiary(res.diaryText, targetDateKey, targetFullDate, res.selectedPhoto, dayLogs.length, res.kuroComment, cur.id);
       let doneMsg = `記録をまとめあげたニャ！📖✨`;
       if (cur.id === 'shiro') doneMsg = `記録をまとめあげたホ！📖✨`;
-      else if (cur.id === 'meechu') doneMsg = `記録ば綺麗にまとめたばい！📖✨`;
+      else if (cur.id === 'meechu') doneMsg = `記録を綺麗にまとめたよ！📖✨`;
 
       Toast.show(doneMsg, "success");
       this._renderStudioDiaryPage();
@@ -2348,7 +2348,7 @@ const AppCore = {
   _updateDiaryReadBtnUI(reading) {
     const btn = document.getElementById('btn-read-diary-aloud');
     const cur = getCurChar();
-    const ending = cur.id === 'shiro' ? 'ホ♪' : (cur.id === 'meechu' ? 'ばい♡' : 'ニャ♪');
+    const ending = cur.id === 'shiro' ? 'ホ♪' : (cur.id === 'meechu' ? 'よ♡' : 'ニャ♪');
     if (btn) btn.textContent = reading ? "🛑 朗読ストップ" : `🔊 ${cur.name}が読む${ending}`;
   },
 
@@ -2367,7 +2367,7 @@ const AppCore = {
         const cur = getCurChar();
         let toastMsg = "お部屋のテーマを切り替えたニャン♪🎨✨";
         if (cur.id === 'shiro') toastMsg = "お部屋のテーマを切り替えたホ！🎨✨";
-        else if (cur.id === 'meechu') toastMsg = "お部屋のテーマば切り替えたよ♡🎨✨";
+        else if (cur.id === 'meechu') toastMsg = "お部屋のテーマを切り替えたよ♡🎨✨";
 
         Toast.show(toastMsg, "success", 2000);
       };
@@ -2495,7 +2495,7 @@ const AppCore = {
     document.getElementById('btn-adjust-save')?.addEventListener('click', () => {
       if (this.avatar) StorageManager.saveGlassesCoords(this.avatar.glassesCoords);
       const cur = getCurChar();
-      const saveAck = cur.id === 'shiro' ? "装飾位置を保存したホ！✨" : (cur.id === 'meechu' ? "装飾位置ば保存したよ♡✨" : "装飾位置を保存したニャン！✨");
+      const saveAck = cur.id === 'shiro' ? "装飾位置を保存したホ！✨" : (cur.id === 'meechu' ? "装飾位置を保存したよ♡✨" : "装飾位置を保存したニャン！✨");
       Toast.show(saveAck, "success");
     });
   },
@@ -2554,7 +2554,7 @@ const AppCore = {
       const cur = getCurChar();
       let ack = "まぶた位置・傾きを保存したニャ！👁️✨";
       if (cur.id === 'shiro') ack = "まぶた位置・傾きを保存したホ！👁️✨";
-      else if (cur.id === 'meechu') ack = "まぶた位置・傾きば保存したよ♡👁️✨";
+      else if (cur.id === 'meechu') ack = "まぶた位置・傾きを保存したよ♡👁️✨";
       Toast.show(ack, "success");
     };
   },
@@ -2586,7 +2586,7 @@ const AppCore = {
             const cur = getCurChar();
             let ack = "記憶を更新したニャン！✏️✨";
             if (cur.id === 'shiro') ack = "記憶を更新したホ！✏️✨";
-            else if (cur.id === 'meechu') ack = "記憶ば更新したよ♡✏️✨";
+            else if (cur.id === 'meechu') ack = "記憶を更新したよ♡✏️✨";
             Toast.show(ack, "success");
           }
         };
@@ -2641,7 +2641,7 @@ const AppCore = {
       } else {
         let soundToast = "声でお話しするニャン♪🐾";
         if (cur.id === 'shiro') soundToast = "音声出力を再開したホ！🦉";
-        else if (cur.id === 'meechu') soundToast = "声でお話しするけんね♡🐾";
+        else if (cur.id === 'meechu') soundToast = "声でお話しするね♡🐾";
         Toast.show(soundToast, "success", 2000);
         this.audio.playEffect('aizuchi');
       }
@@ -2669,7 +2669,7 @@ const AppCore = {
             const cur = getCurChar();
             let restoreAck = "全データを安全に仕分け復元したニャ！🎉";
             if (cur.id === 'shiro') restoreAck = "全データを安全に仕分け復元したホ！🎉";
-            else if (cur.id === 'meechu') restoreAck = "全データば綺麗に復元したばい！🎉♡";
+            else if (cur.id === 'meechu') restoreAck = "全データを綺麗に復元したよ！🎉♡";
             Toast.show(restoreAck, "success");
           }
         } catch(err) {
@@ -2696,7 +2696,7 @@ const AppCore = {
             const cur = getCurChar();
             let ack = `記憶帳（${res.updatedMemCount}件）と音声辞書を安全に更新したニャン♪🐾✨`;
             if (cur.id === 'shiro') ack = `記憶帳（${res.updatedMemCount}件）と音声辞書を安全に更新したホ！🦉✨`;
-            else if (cur.id === 'meechu') ack = `記憶帳（${res.updatedMemCount}件）と音声辞書ば安全に更新したよ♡🐾✨`;
+            else if (cur.id === 'meechu') ack = `記憶帳（${res.updatedMemCount}件）と音声辞書を安全に更新したよ♡🐾✨`;
             Toast.show(ack, "success", 4000);
           }
         } catch(err) {
@@ -2715,7 +2715,7 @@ const AppCore = {
       }
       navigator.clipboard.writeText(val).then(() => {
         const cur = getCurChar();
-        const copyAck = cur.id === 'shiro' ? "座標をコピーしたホ！📋" : (cur.id === 'meechu' ? "座標ばコピーしたよ♡📋" : "座標をコピーしたニャ！📋");
+        const copyAck = cur.id === 'shiro' ? "座標をコピーしたホ！📋" : (cur.id === 'meechu' ? "座標をコピーしたよ♡📋" : "座標をコピーしたニャ！📋");
         Toast.show(copyAck, "success");
       });
     });
@@ -2730,7 +2730,7 @@ const AppCore = {
         LocationProvider.homeLon = LocationProvider.lon;
         localStorage.setItem('kuro_home_coords', val);
         const cur = getCurChar();
-        const homeAck = cur.id === 'shiro' ? "現在地を拠点（自宅）にセットしたホ！🏠✨" : (cur.id === 'meechu' ? "現在地ばお家にセットしたよ♡🏠✨" : "現在地を拠点（自宅）にセットしたニャ！🏠✨");
+        const homeAck = cur.id === 'shiro' ? "現在地を拠点（自宅）にセットしたホ！🏠✨" : (cur.id === 'meechu' ? "現在地をお家にセットしたよ♡🏠✨" : "現在地を拠点（自宅）にセットしたニャ！🏠✨");
         Toast.show(homeAck, "success");
         this.updateTopHeaderClockWeatherUI();
       } else {
@@ -2746,7 +2746,7 @@ const AppCore = {
       }
       navigator.clipboard.writeText(val).then(() => {
         const cur = getCurChar();
-        const copyAck = cur.id === 'shiro' ? "会社の座標をコピーしたホ！📋" : (cur.id === 'meechu' ? "会社の座標ばコピーしたよ♡📋" : "会社の座標をコピーしたニャ！📋");
+        const copyAck = cur.id === 'shiro' ? "会社の座標をコピーしたホ！📋" : (cur.id === 'meechu' ? "会社の座標をコピーしたよ♡📋" : "会社の座標をコピーしたニャ！📋");
         Toast.show(copyAck, "success");
       });
     });
@@ -2761,7 +2761,7 @@ const AppCore = {
         LocationProvider.workLon = LocationProvider.lon;
         localStorage.setItem('kuro_work_coords', val);
         const cur = getCurChar();
-        const workAck = cur.id === 'shiro' ? "現在地を会社（職場）にセットしたホ！🏢✨" : (cur.id === 'meechu' ? "現在地ば会社にセットしたよ♡🏢✨" : "現在地を会社（職場）にセットしたニャ！🏢✨");
+        const workAck = cur.id === 'shiro' ? "現在地を会社（職場）にセットしたホ！🏢✨" : (cur.id === 'meechu' ? "現在地を会社にセットしたよ♡🏢✨" : "現在地を会社（職場）にセットしたニャ！🏢✨");
         Toast.show(workAck, "success");
         this.updateTopHeaderClockWeatherUI();
       } else {
@@ -2798,7 +2798,7 @@ const AppCore = {
         }
       }
       const cur = getCurChar();
-      Toast.show(cur.id === 'shiro' ? "モデル検証が完了したホ！🩺" : (cur.id === 'meechu' ? "モデル検証ば完了したよ♡🩺" : "モデル検証が完了したニャ！🩺"), "success");
+      Toast.show(cur.id === 'shiro' ? "モデル検証が完了したホ！🩺" : (cur.id === 'meechu' ? "モデル検証を完了したよ♡🩺" : "モデル検証が完了したニャ！🩺"), "success");
     });
 
     document.getElementById('btn-clear-chat-display')?.addEventListener('click', () => {
@@ -2806,84 +2806,6 @@ const AppCore = {
         StorageManager.clearTimelineDisplayOnly();
         this._restoreTimelineHistory();
       }
-    });
-
-    /* ★ 今回限定：クロ・シロの特定ゴミ写真ピンポイント安全消去バインド */
-    document.getElementById('btn-purge-ghost-photos')?.addEventListener('click', async () => {
-      const targetDaysKuro = ['11-14', '11-16', '11-17'];
-      const targetDaysShiro = ['11-08', '11-11', '11-18'];
-      const allTargetDays = [...targetDaysKuro, ...targetDaysShiro];
-
-      const confirmMsg = "【最終確認】\nクロちゃん（11/14, 16, 17）およびシロくん（11/8, 11, 18）のゴミ写真のみをピンポイント消去します。\n\n※他の全期間の思い出写真、絵日記本文、会話ログには一切指一本触れません。\n実行してよろしいですか？";
-      if (!window.confirm(confirmMsg)) return;
-
-      Toast.show("ゴミ写真をピンポイント消去中…🧹", "info", 3000);
-
-      try {
-        if ('indexedDB' in window) {
-          const dbReq = indexedDB.open('AIPet_LocalArchive_DB');
-          await new Promise(resDB => {
-            dbReq.onsuccess = (e) => {
-              const db = e.target.result;
-              if (db && db.objectStoreNames.contains('photos_archive')) {
-                const tx = db.transaction('photos_archive', 'readwrite');
-                const store = tx.objectStore('photos_archive');
-                const reqKeys = store.getAllKeys();
-                reqKeys.onsuccess = () => {
-                  const keys = reqKeys.result || [];
-                  keys.forEach(k => {
-                    if (typeof k === 'string' && allTargetDays.some(d => k.includes(d))) {
-                      store.delete(k);
-                      Logger.log(`[Purge] 🗑️ IndexedDB写真消去: ${k}`, "info");
-                    }
-                  });
-                };
-                tx.oncomplete = () => resDB();
-                tx.onerror = () => resDB();
-              } else {
-                resDB();
-              }
-            };
-            dbReq.onerror = () => resDB();
-          });
-        }
-      } catch(e) {}
-
-      for (let k in localStorage) {
-        if (k.startsWith('kuro_daily_photos_') && allTargetDays.some(d => k.includes(d))) {
-          localStorage.removeItem(k);
-          Logger.log(`[Purge] 🗑️ LocalStorage写真消去: ${k}`, "info");
-        }
-      }
-
-      ['kuro_data_diaries', 'kuro_data_diaries_shiro'].forEach(diaryKey => {
-        const raw = localStorage.getItem(diaryKey);
-        if (raw) {
-          try {
-            const list = JSON.parse(raw);
-            let modified = false;
-            list.forEach(d => {
-              if (d && d.dateKey && allTargetDays.some(dStr => d.dateKey.includes(dStr))) {
-                delete d.photo;
-                d.hasPhoto = false;
-                modified = true;
-                Logger.log(`[Purge] 📖 絵日記写真参照解除: ${d.dateKey}`, "info");
-              }
-            });
-            if (modified) {
-              localStorage.setItem(diaryKey, JSON.stringify(list));
-            }
-          } catch(e) {}
-        }
-      });
-
-      this._updateStorageMonitorUI();
-      const cur = getCurChar();
-      const doneAck = cur.id === 'shiro'
-        ? "特定日（クロ11/14,16,17／シロ11/8,11,18）のゴミ写真を完全に消去したホ！🦉✨\n絵日記を確認してくれホ！"
-        : "特定日（クロ11/14,16,17／シロ11/8,11,18）のゴミ写真を完全に消去したニャ！🐾✨\n絵日記を確認してニャ♪";
-      alert(doneAck);
-      Toast.show("ゴミ写真を安全に消去完了ニャ！✨", "success", 4000);
     });
 
     document.getElementById('snack-btn')?.addEventListener('click', (e) => {
@@ -2914,7 +2836,7 @@ const AppCore = {
         const cur = getCurChar();
         let tfAck = `姿を変身したニャン！✨（${next === 'real' ? 'リアル写真' : 'イラスト'}）`;
         if (cur.id === 'shiro') tfAck = `姿を変身したホ！✨（${next === 'real' ? 'リアル写真' : 'イラスト'}）`;
-        else if (cur.id === 'meechu') tfAck = `姿ば変身したよ♡✨（${next === 'real' ? 'リアル写真' : 'イラスト'}）`;
+        else if (cur.id === 'meechu') tfAck = `姿を変身したよ♡✨（${next === 'real' ? 'リアル写真' : 'イラスト'}）`;
 
         Toast.show(tfAck, 'info');
       }
@@ -2955,7 +2877,7 @@ const AppCore = {
         this._updateStorageMonitorUI();
 
         if (this.avatar) this.avatar.setEmotion('idle');
-        const cancelMsg = cur.id === 'shiro' ? "直前の発言を取り消したホ！" : (cur.id === 'meechu' ? "直前の発言ば取り消したよ♡" : "直前の発言を取り消したニャ！");
+        const cancelMsg = cur.id === 'shiro' ? "直前の発言を取り消したホ！" : (cur.id === 'meechu' ? "直前の発言を取り消したよ♡" : "直前の発言を取り消したニャ！");
         Toast.show(cancelMsg, "info");
         const ack = cur.id === 'shiro' ? "うむ！🦉" : (cur.id === 'meechu' ? "はーい♡🐾" : "はーい！🐾");
         this.triggerActionVoice(ack, "↩️ いまのナシ！");
@@ -2980,7 +2902,7 @@ const AppCore = {
         this._updateStorageMonitorUI();
 
         if (this.avatar) this.avatar.setEmotion('idle');
-        const cancelMsg = cur.id === 'shiro' ? "いまの会話を取り消したホ！" : (cur.id === 'meechu' ? "いまの会話ば取り消したよ♡" : "いまの会話を取り消したニャ！");
+        const cancelMsg = cur.id === 'shiro' ? "いまの会話を取り消したホ！" : (cur.id === 'meechu' ? "いまの会話を取り消したよ♡" : "いまの会話を取り消したニャ！");
         Toast.show(cancelMsg, "info");
         const ack = cur.id === 'shiro' ? "うむ！🦉" : (cur.id === 'meechu' ? "はーい♡🐾" : "はーい！🐾");
         this.triggerActionVoice(ack, "↩️ いまのナシ！");
@@ -2991,7 +2913,7 @@ const AppCore = {
       this.state.isThinking = false;
       this.state.isProcessingInput = false;
       if (this.avatar) this.avatar.setEmotion('idle');
-      const waitAck = cur.id === 'shiro' ? "指示を待っているホ！" : (cur.id === 'meechu' ? "あなたの声を待っとるよ♡🐾" : "おやびんの声を待ってるニャン♪🐾");
+      const waitAck = cur.id === 'shiro' ? "指示を待っているホ！" : (cur.id === 'meechu' ? "お声を待っとるよ♡🐾" : "おやびんの声を待ってるニャン♪🐾");
       Toast.show(waitAck, "info");
       const ackVoice = cur.id === 'shiro' ? "うむ！🦉" : (cur.id === 'meechu' ? "はーい♡🐾" : "はーい！🐾");
       this.transitionTo('HEARING');
@@ -3044,7 +2966,7 @@ const AppCore = {
 
         let wakeMsg = "ふぁ〜あ…！おやびん、起きたニャン🐾";
         if (cur.id === 'shiro') wakeMsg = "ふぁ〜あ…！助手よ、目覚めたホ！どんな用件ホ？🦉";
-        else if (cur.id === 'meechu') wakeMsg = "ん…ふぁ〜あ…♡ あなた、起きたばい🐾";
+        else if (cur.id === 'meechu') wakeMsg = "ん…ふぁ〜あ…♡ 起きたよ🐾";
 
         this.audio.speak(cur.wakeUpPhrase || wakeMsg, null, () => this.renderBubble('model', cur.wakeUpPhrase || wakeMsg), () => {
           if (this.state.isRunning && !this.audio.isSpeechProducing && !this.audio.isMuted) this.audio.startListening();
@@ -3075,7 +2997,7 @@ const AppCore = {
       const cur = getCurChar();
       let testLine = `おやびん、わたしは${cur.name}だニャン🐾`;
       if (cur.id === 'shiro') testLine = `助手よ、ボクは${cur.title || cur.name}だホ！🦉`;
-      else if (cur.id === 'meechu') testLine = `あなた、うちは${cur.name}ばい♡ 仲良くしてねぇ🐾`;
+      else if (cur.id === 'meechu') testLine = `ミッキーさん、うちは${cur.name}よ♡ 仲良くしてねぇ🐾`;
 
       this.audio.speak(testLine, spk, null, null, null, testLine);
     });
@@ -3182,7 +3104,7 @@ const AppCore = {
         const cur = getCurChar();
         let defaultSaveTxt = "設定と記憶を保存するニャン♪";
         if (cur.id === 'shiro') defaultSaveTxt = "設定と記憶を保存するホ！";
-        else if (cur.id === 'meechu') defaultSaveTxt = "設定と記憶ば保存するばい♡";
+        else if (cur.id === 'meechu') defaultSaveTxt = "設定と記憶を保存するよ♡";
 
         if (saveTxt) saveTxt.textContent = defaultSaveTxt;
 
@@ -3217,8 +3139,8 @@ const AppCore = {
         saveNotice = "設定と記憶を保存したホ！";
         ackVoice = "バッチリホ！🦉";
       } else if (cur.id === 'meechu') {
-        saveNotice = "設定と記憶ば保存したよ♡";
-        ackVoice = "バッチリばい♡🐾";
+        saveNotice = "設定と記憶を保存したよ♡";
+        ackVoice = "バッチリよ♡🐾";
       }
 
       Toast.show(saveNotice, "success");
@@ -3249,7 +3171,7 @@ const AppCore = {
     });
     document.getElementById('diag-copy-evidence-btn')?.addEventListener('click', () => {
       const cur = getCurChar();
-      const ackMsg = cur.id === 'shiro' ? "ログをコピーしたホ！📋" : (cur.id === 'meechu' ? "ログばコピーしたよ♡📋" : "ログをコピーしたニャ！📋");
+      const ackMsg = cur.id === 'shiro' ? "ログをコピーしたホ！📋" : (cur.id === 'meechu' ? "ログをコピーしたよ♡📋" : "ログをコピーしたニャ！📋");
       navigator.clipboard.writeText(Logger.getEvidenceText()).then(() => Toast.show(ackMsg, "success"));
     });
   }
