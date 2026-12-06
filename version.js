@@ -1,4 +1,4 @@
-// [バージョン一元管理 代表ファイル v1.6.5] 作業版 Rev.21
+// [バージョン一元管理 代表ファイル v1.7.0] 作業版 Rev.22
 /* ==========================================================================
    AIペット システムバージョン管理 (version.js)
    - システム全体のバージョン番号を一元管理する代表ファイル
@@ -7,9 +7,14 @@
    ========================================================================== */
 
 const VersionManager = {
-  current: "v1.6.5",
-  releaseDate: "2026-12-05",
+  current: "v1.7.0",
+  releaseDate: "2026-12-06",
   history: [
+    {
+      version: "v1.7.0",
+      date: "2026-12-06",
+      description: "新キャラクター「みーちゅ（博多弁の白猫お姉さま）」完全統合（char_meechu.js、VOICEVOX話者ID:14、ベレー帽＆黒縁メガネ、艶やか癒やし対話・絵日記）、静的同期スクリプト読み込み化による起動ライフサイクル完全安定化、getCurChar重複宣言およびFIXED_LITE_MODELS多重定義の解消。"
+    },
     {
       version: "v1.6.5",
       date: "2026-12-05",
@@ -54,21 +59,21 @@ const VersionManager = {
       ver: "v1.5.1",
       date: "2026-12-02",
       desc: "長文自然息継ぎ・自動読点補完、GPS穏やか自動追従、全ひらがな表示防止厳格スキーマ＆自己修復ガード導入。"
-    },
-    {
-      ver: "v1.5.0",
-      date: "2026-11-30",
-      desc: "会社（職場）GPS拠点判定、電車・車高速移動検知、自発おしゃべり動的シチュエーション生成、マナーモード消音連携。"
     }
   ],
 
   applyToDOM() {
     const curChar = (typeof getCurChar === 'function') ? getCurChar() : { title: "クロちゃん", id: "kuro" };
-    const isShiro = (curChar.id === 'shiro');
 
     const footerTag = document.getElementById('app-footer-version-tag');
     if (footerTag) {
-      footerTag.textContent = isShiro ? `🦉 シロくん（ホウ博士） ${this.current}` : `🐾 クロちゃん ${this.current}`;
+      if (curChar.id === 'shiro') {
+        footerTag.textContent = `🦉 シロくん（ホウ博士） ${this.current}`;
+      } else if (curChar.id === 'meechu') {
+        footerTag.textContent = `💋 みーちゅ ${this.current}`;
+      } else {
+        footerTag.textContent = `🐾 クロちゃん ${this.current}`;
+      }
     }
 
     const settingsVerText = document.getElementById('setting-modal-version-tag');
@@ -81,7 +86,7 @@ const VersionManager = {
       historyContainer.innerHTML = this.history.map(item => `
         <div class="version-history-row">
           <div class="version-history-meta">
-            <span class="version-tag-pill ${item.version === 'v1.6.5' ? 'major' : 'feature'}">${item.version || item.ver}</span>
+            <span class="version-tag-pill ${item.version === 'v1.7.0' ? 'major' : 'feature'}">${item.version || item.ver}</span>
             <span class="version-date-text">${item.date}</span>
           </div>
           <div class="version-changes-text">${item.description || item.desc}</div>
