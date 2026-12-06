@@ -1,4 +1,4 @@
-/* [稼働Ver 作業版 Rev.17] STEP 2 日記帳内タブ切替（絵日記／会話ログ）スタイリング完全統合 */
+/* [稼働Ver 作業版 Rev.18] 白猫お姉さま「みーちゅ」スタイリング・まぶた・ベクター装飾完全統合 */
 
 /* ==========================================================================
    新・4大カラーテーマ完全定義 ＆ 端末外観（ライト=白 / ダーク=黒）自動追従
@@ -216,7 +216,7 @@ html, body {
 }
 
 /* ==========================================================================
-   上部ヘッダー ＆ ステータスバッジ ＆ 全画面 ＆ 消音ボタン（潰れ防止厳格保護）
+   上部ヘッダー ＆ ステータスバッジ ＆ 全画面 ＆ 消音ボタン
    ========================================================================== */
 .top-header {
   width: 100%;
@@ -473,7 +473,7 @@ html, body {
   background: #0284c7;
 }
 
-/* ★ 超ワイド展開式入力トレイ（見せ方B） */
+/* ★ 超ワイド展開式入力トレイ */
 .full-text-input-bar {
   display: none;
   width: 100% !important;
@@ -951,11 +951,13 @@ html, body {
 }
 .cat-avatar-img.is-png { mix-blend-mode: normal !important; }
 
-.pet-avatar-wrapper.is-char-shiro .cat-avatar-img {
+.pet-avatar-wrapper.is-char-shiro .cat-avatar-img,
+.pet-avatar-wrapper.is-char-meechu .cat-avatar-img {
   mix-blend-mode: normal !important;
   background-color: transparent !important;
 }
-.pet-avatar-wrapper.is-char-shiro .cat-frame {
+.pet-avatar-wrapper.is-char-shiro .cat-frame,
+.pet-avatar-wrapper.is-char-meechu .cat-frame {
   background-color: transparent !important;
 }
 
@@ -1002,7 +1004,20 @@ html, body {
   border-bottom: 2.4px solid #1e293b;
 }
 
-.pet-avatar-wrapper:not(.is-char-shiro).is-real-mode.is-idling:not(.is-sleeping) .real-eyelid {
+.pet-avatar-wrapper.is-char-meechu .real-eyelid {
+  background: 
+    radial-gradient(ellipse at 50% 25%, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.94) 40%, rgba(226, 232, 240, 0.9) 70%, rgba(148, 163, 184, 0.95) 95%),
+    repeating-linear-gradient(170deg, rgba(255, 255, 255, 0.95) 0px, rgba(241, 245, 249, 0.92) 2px, rgba(203, 213, 225, 0.8) 3.5px, rgba(100, 116, 139, 0.85) 5.5px);
+  border-radius: 46% 46% 50% 50%;
+  transform-origin: center center;
+  opacity: 0.98;
+  box-shadow: 
+    0 1.5px 3px rgba(0, 0, 0, 0.25),
+    inset 0 -2px 1.5px rgba(148, 163, 184, 0.6);
+  border-bottom: 2px solid rgba(148, 163, 184, 0.8);
+}
+
+.pet-avatar-wrapper.is-char-kuro.is-real-mode.is-idling:not(.is-sleeping) .real-eyelid {
   animation: realEyeBlinkKuro 4.6s ease-in-out infinite;
 }
 @keyframes realEyeBlinkKuro {
@@ -1014,6 +1029,14 @@ html, body {
   animation: realEyeBlinkShiro 4.8s ease-in-out infinite;
 }
 @keyframes realEyeBlinkShiro {
+  0%, 93%, 100% { transform: scaleY(0); }
+  96%, 98% { transform: scaleY(1.02); }
+}
+
+.pet-avatar-wrapper.is-char-meechu.is-real-mode.is-idling:not(.is-sleeping) .real-eyelid {
+  animation: realEyeBlinkMeechu 4.6s ease-in-out infinite;
+}
+@keyframes realEyeBlinkMeechu {
   0%, 93%, 100% { transform: scaleY(0); }
   96%, 98% { transform: scaleY(1.02); }
 }
@@ -1208,10 +1231,14 @@ html, body {
   transform: scaleY(0.08) !important;
 }
 
-.is-char-kuro:not(.is-assistant-mode) #cat-vector-accessories { display: none !important; }
-.is-char-kuro.is-assistant-mode #cat-vector-accessories { display: block !important; }
+.is-char-kuro:not(.is-assistant-mode) #cat-vector-accessories,
+.is-char-meechu:not(.is-assistant-mode) #cat-vector-accessories { display: none !important; }
+.is-char-kuro.is-assistant-mode #cat-vector-accessories,
+.is-char-meechu.is-assistant-mode #cat-vector-accessories { display: block !important; }
 .is-char-kuro.is-assistant-mode #vec-acc-glasses,
-.is-char-kuro.is-assistant-mode #vec-acc-hat { display: block !important; }
+.is-char-kuro.is-assistant-mode #vec-acc-hat,
+.is-char-meechu.is-assistant-mode #vec-acc-glasses,
+.is-char-meechu.is-assistant-mode #vec-acc-hat { display: block !important; }
 
 .is-char-shiro #cat-vector-accessories { display: block !important; }
 .is-char-shiro #vec-acc-glasses { display: block !important; }
@@ -1763,7 +1790,7 @@ html, body {
   background: #ffffff;
 }
 
-/* 家族・お友達・同僚のお顔帳（お顔登録）カード ＆ 一覧スタイル */
+/* 家族・お友達・同僚のお顔帳 */
 .face-directory-card {
   background: #fdfaf5;
   border: 1.5px solid #fed7aa;
@@ -1889,7 +1916,6 @@ html, body {
 }
 .btn-del-face:hover { background: #ef4444; color: #ffffff; }
 
-/* インカメラお顔登録モーダル（ミラーファインダー） */
 #face-register-modal {
   position: fixed;
   inset: 0;
@@ -1948,7 +1974,6 @@ html, body {
   gap: 12px;
 }
 
-/* 丸型ミラーファインダー */
 .face-finder-box {
   width: 190px;
   height: 190px;
@@ -2167,11 +2192,20 @@ html, body {
 .segment-btn.is-active.orange { color: #ea580c; }
 
 #talk-length-segment-group.segment-capsule-row,
-#chatter-frequency-segment-group.segment-capsule-row {
+#chatter-frequency-segment-group.segment-capsule-row,
+#character-selector-segment-group.segment-capsule-row {
   display: grid;
   padding: 3px;
   gap: 2px;
   width: 100%;
+}
+#character-selector-segment-group.segment-capsule-row {
+  grid-template-columns: repeat(3, 1fr);
+}
+#character-selector-segment-group .segment-btn {
+  padding: 7px 2px;
+  font-size: 10px;
+  letter-spacing: -0.3px;
 }
 #talk-length-segment-group.segment-capsule-row {
   grid-template-columns: repeat(4, 1fr);
@@ -2579,7 +2613,7 @@ html, body {
 }
 
 /* ==========================================================================
-   絵日記アルバム（BookStudio）＆ 写真なし日スケッチカード ＆ 会話ログタブ
+   絵日記アルバム（BookStudio）
    ========================================================================== */
 #book-studio-modal {
   position: fixed;
@@ -2626,7 +2660,6 @@ html, body {
   white-space: nowrap;
 }
 
-/* ★ STEP 2: 日記帳内カプセル切替タブバー */
 .studio-tab-bar {
   display: flex;
   background: rgba(15, 23, 42, 0.65);
@@ -2689,7 +2722,6 @@ html, body {
   min-height: 0;
 }
 
-/* ★ STEP 2: 日記帳内会話ログビューシート */
 .studio-chat-sheet {
   flex: 1;
   height: 100%;
@@ -3291,7 +3323,8 @@ html, body {
   mix-blend-mode: multiply;
 }
 .adjust-cat-img.is-png { mix-blend-mode: normal !important; }
-.is-char-shiro .adjust-cat-img { mix-blend-mode: normal !important; }
+.is-char-shiro .adjust-cat-img,
+.is-char-meechu .adjust-cat-img { mix-blend-mode: normal !important; }
 
 .adjust-controls-box { width: 100%; max-width: 420px; background: #1e293b; border-radius: 20px; padding: 12px 16px; color: #e2e8f0; display: flex; flex-direction: column; gap: 8px; }
 .adjust-row { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: bold; }
