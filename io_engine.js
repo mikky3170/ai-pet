@@ -1,4 +1,4 @@
-// [五感・入出力デバイスエンジン] 作業版 Rev.1
+// [五感・入出力デバイスエンジン] 作業版 Rev.3
 /* ==========================================================================
    AIペット 入出力＆ハードウェアデバイスエンジン (io_engine.js)
    - 【責務】音声合成・音声認識・インカメラ・GPS・天気・自然息継ぎテキスト整形
@@ -78,8 +78,7 @@ const TextFormatter = {
     }
 
     t = t.replace(/\[(?:MAP|NEWS|SEARCH)\s*:[^\]]+\]/gi, '').trim();
-    t = t.replace(/([『「【《〈][^『「【《〈）)]+)[（(][^）)]+[）)]([』」】》〉])/gu, '$1$2');
-    t = t.replace(/[（(][^）)]+[）)]/gu, '').trim();
+    t = t.replace(/[（\(][^）\)]+[）\)]/gu, '').trim();
     t = t.replace(/\\n/g, '\n').replace(/\\"/g, '"');
 
     const lines = t.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -115,6 +114,12 @@ const TextFormatter = {
 
     t = t.replace(/\[(?:MAP|NEWS|SEARCH)\s*:[^\]]+\]/gi, '').trim();
 
+    // 波ダッシュ・全角チルダを長音記号「ー」へ正規化（伸びる音の分断・欠落防止）
+    t = t.replace(/[〜～]/g, 'ー');
+
+    // 「ちゅ〜る」等の発音最適化（VOICEVOX専用に可愛く自然に伸びる「ちゅーーる」へ変換）
+    t = t.replace(/(?:ちゅ[ー]る|チュール)/g, 'ちゅーーる');
+
     const kanaMatch = t.match(/[\u30a1-\u30f6]/g);
     const hiraMatch = t.match(/[\u3041-\u3096]/g);
     const kanaCount = kanaMatch ? kanaMatch.length : 0;
@@ -124,9 +129,9 @@ const TextFormatter = {
       t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
     }
 
-    t = t.replace(/[『「【《〈][^『「【《〈）)]+[（(]([ぁ-んァ-ヶー\s・\d]+)[）)][』」】》〉]/gu, ' $1 ');
-    t = t.replace(/[『「【《〈][^『「【《〈』」】》〉]+[』」】》〉]\s*[（(]([ぁ-んァ-ヶー\s・\d]+)[）)]/gu, ' $1 ');
-    t = t.replace(/[A-Za-z0-9ぁ-んァ-ヶ一-龠々ー・×\-\.\s]{2,}\s*[（(]([ぁ-んァ-ヶー\s・\d]{2,})[）)]/gu, ' $1 ');
+    t = t.replace(/[『「【《〈][^『「【《〈』」】》〉（）\(\)]+[（\(]([ぁ-んァ-ヶー\s・\d]+)[）\)][』」】》〉]/gu, ' $1 ');
+    t = t.replace(/[『「【《〈][^『「【《〈』」】》〉]+[』」】》〉]\s*[（\(]([ぁ-んァ-ヶー\s・\d]+)[）\)]/gu, ' $1 ');
+    t = t.replace(/[A-Za-z0-9ぁ-んァ-ヶ一-龠々ー・×\-\.\s]{2,}\s*[（\(]([ぁ-んァ-ヶー\s・\d]{2,})[）\)]/gu, ' $1 ');
     t = t.replace(/[『』「」【】《》〈〉]/gu, ' ');
     t = t.replace(/\\n/g, '、').replace(/\\"/g, '');
 
@@ -383,7 +388,7 @@ const CameraProvider = {
 
     let cw = vw, ch = vh;
     if (cw > maxDim || ch > maxDim) {
-      if (cw >= ch) { cw = Math.round((ch * maxDim) / cw); cw = maxDim; }
+      if (cw >= ch) { cw = Math.round((cw * maxDim) / cw); cw = maxDim; }
       else { cw = Math.round((cw * maxDim) / ch); ch = maxDim; }
     }
 
@@ -1049,7 +1054,7 @@ class AudioSpeechEngine {
     Logger.log(`[Diary] 朗読モード開始`, "info");
 
     let readBody = (diaryContentOnly || '').replace(/^【[^】]+】\s*\n*/u, '').trim();
-    readBody = readBody.replace(/(?:【?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?】?|🐾\s*クロのひとこと[:：]?|クロのひとこと[:：]?|ホウ博士のひとこと[:：]?|🦉\s*ホウ博士のひとこと[:：]?)\s*[^\n]+$/u, '').trim();
+    readBody = readBody.replace(/(?:【|\n|\s)*(?:🐾|🦉|💋\s*)?(?:クロ|クロちゃん|ホウ博士|シロ|みーちゅ)の(?:ひとこと|一言|ひ言|ひと言|メッセージ)[:：]?\s*[\s\S]*$/iu, '').trim();
 
     if (!readBody) readBody = diaryContentOnly || "";
 
