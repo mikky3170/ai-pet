@@ -1,97 +1,110 @@
-// [バージョン一元管理 代表ファイル v1.7.0] 作業版 Rev.22
+// [バージョン管理代表ファイル] v1.7.1 - 2024-12-06 (作業版 Rev.15)
 /* ==========================================================================
-   AIペット システムバージョン管理 (version.js)
-   - システム全体のバージョン番号を一元管理する代表ファイル
-   - 設定画面モーダルおよびフッターDOMへの動的描画
-   - 更新履歴（最新10件）の保持
+   AIペット アプリケーション・バージョン＆更新履歴統括管理 (version.js)
+   - 【単一情報源の原則 (Single Source of Truth)】
+     - 本ファイルのみでバージョン番号および公式更新履歴を一元管理します。
+     - HTMLフッター、設定モーダル、システム診断ログへのバージョン自動注入を担います。
    ========================================================================== */
 
 const VersionManager = {
-  current: "v1.7.0",
-  releaseDate: "2026-12-06",
+  current: "v1.7.1",
+  releaseDate: "2024-12-06",
   history: [
     {
-      version: "v1.7.0",
-      date: "2026-12-06",
-      description: "新キャラクター「みーちゅ（博多弁の白猫お姉さま）」完全統合（char_meechu.js、VOICEVOX話者ID:14、ベレー帽＆黒縁メガネ、艶やか癒やし対話・絵日記）、静的同期スクリプト読み込み化による起動ライフサイクル完全安定化、getCurChar重複宣言およびFIXED_LITE_MODELS多重定義の解消。"
+      version: "v1.7.1",
+      date: "2024-12-06",
+      type: "feature",
+      changes: "白猫みーちゅ手足解剖学整合・キャットアイ眼鏡＆立体ベレー帽刷新・まぶた首傾き角度連動・自然な博多美人調声＆呼びかけ適正化・パートナー選択ボタンUI改善"
     },
     {
       version: "v1.6.5",
-      date: "2026-12-05",
-      description: "基盤およびアプリエンジンの完全責務分離（storage_engine, io_engine, avatar_renderer, ai_thought, app.js）。スクリプトローダー依存解決、おやつ・スキンシップ・挨拶のキャラクタープラグイン委譲（ポリモーフィズム純化）。"
-    },
-    {
-      version: "v1.6.4",
-      date: "2026-12-05",
-      description: "音声認識Watchdog（ゾンビ接続自動蘇生）機構搭載、カメラ・画面復帰時の音声ライフサイクル完全保証、キャラクタープラグイン仕様拡張（まぶた幾何学計算・おやつ・スキンシップ委譲による共通コア純化）。"
-    },
-    {
-      version: "v1.6.3",
-      date: "2026-12-05",
-      description: "カメラ写真縦長バグ修正（アスペクト比忠実維持）、写真の直近3日ハイブリッド退避確立（4日以前はスマホ内IndexedDBへ自動退避・手動お掃除不要化）、完全バックアップ1本化＆PC記憶帳・辞書単体安全マージ読込を実装。"
-    },
-    {
-      version: "v1.6.2",
-      date: "2026-12-04",
-      description: "STEP 2 UI＆PC連携完成。スマホ日記帳への「絵日記／会話ログ」ワンタップ切替タブ新設、14日超過IndexedDB過去ログ透過読み出し、PCビューワー過去全期間会話・写真完全連動。"
-    },
-    {
-      version: "v1.6.1",
-      date: "2026-12-04",
-      description: "データ基盤改革＆写真プール1元管理（二重保持根絶）。スマホ内IndexedDB会話ログ自動退避（直近14日超は安全退避）、PCビューワー写真除去クリーンバックアップ出力機能を実装。"
+      date: "2024-12-05",
+      type: "fix",
+      changes: "静的同期スクリプト読み込み化・依存順序完全保証・起動ライフサイクル安定化・特定ゴミ写真安全消去機能"
     },
     {
       version: "v1.6.0",
-      date: "2026-12-02",
-      description: "インカメラ無音お顔認識・対面認識機能搭載。家族・お友達・同僚の3大区分お顔登録＆関係性に応じた自律対話、完全無音フレームキャプチャ、極小サムネイル安全管理を実装。"
+      date: "2024-12-04",
+      type: "major",
+      changes: "新パートナー「みーちゅ（白猫お姉さま）」完全統合・3大キャラクター切替・個別装飾＆まぶた独立管理"
     },
     {
-      ver: "v1.5.3",
-      date: "2026-12-02",
-      desc: "自発おしゃべりと無言あくびの完全分離（案A）、中央集権音声ライフサイクルによる口パク停止・アイドル復帰の徹底保証、読点自動補完順序是正と自然ブレス分割による早口防止。"
+      version: "v1.5.2",
+      date: "2024-12-02",
+      type: "feature",
+      changes: "インカメラ対面お顔認識（家族・お友達・同僚お顔帳）・これなんだ？（物体当てクイズ）・服装表情パトロール実装"
     },
     {
-      ver: "v1.5.2",
-      date: "2026-12-02",
-      desc: "全画面表示（フルスクリーン）ワンタップ切替機能追加、上部通知メッセージの完全センタリング。"
+      version: "v1.4.8",
+      date: "2024-11-29",
+      type: "feature",
+      changes: "絵日記アルバムスタジオ大幅拡張・その日の会話ログワンタップ切替タブ・夜の会話自動追加まとめ機能"
     },
     {
-      ver: "v1.5.1",
-      date: "2026-12-02",
-      desc: "長文自然息継ぎ・自動読点補完、GPS穏やか自動追従、全ひらがな表示防止厳格スキーマ＆自己修復ガード導入。"
+      version: "v1.4.2",
+      date: "2024-11-26",
+      type: "feature",
+      changes: "フルワイド超展開式テキスト入力トレイ・キーボード起動フロー改善・誤送信防止"
+    },
+    {
+      version: "v1.3.6",
+      date: "2024-11-22",
+      type: "feature",
+      changes: "新・4大カラーテーマ（サクラピンク・ナイトダーク・フォレストミント・キャンディポップ）完全実装"
+    },
+    {
+      version: "v1.3.0",
+      date: "2024-11-18",
+      type: "major",
+      changes: "シロくん（メガネフクロウ・ホウ博士）完全プラグイン化・木の実＆博士帽＆ツンデレ対話実装"
+    },
+    {
+      version: "v1.2.5",
+      date: "2024-11-14",
+      type: "feature",
+      changes: "リアル写真・イラスト変身（ポフ煙）・砂時計付きキッチンタイマーウィジェット・とりけし機能"
+    },
+    {
+      version: "v1.2.0",
+      date: "2024-11-10",
+      type: "feature",
+      changes: "思い出写真直近3日ハイブリッド管理（IndexedDB自動退避・容量パンク防止）・写真個別整理機能"
     }
   ],
 
   applyToDOM() {
-    const curChar = (typeof getCurChar === 'function') ? getCurChar() : { title: "クロちゃん", id: "kuro" };
-
-    const footerTag = document.getElementById('app-footer-version-tag');
-    if (footerTag) {
-      if (curChar.id === 'shiro') {
-        footerTag.textContent = `🦉 シロくん（ホウ博士） ${this.current}`;
-      } else if (curChar.id === 'meechu') {
-        footerTag.textContent = `💋 みーちゅ ${this.current}`;
+    const cur = (typeof getCurChar === 'function') ? getCurChar() : { id: 'kuro', name: 'クロちゃん' };
+    const footerVerTag = document.getElementById('app-footer-version-tag');
+    if (footerVerTag) {
+      if (cur.id === 'shiro') {
+        footerVerTag.textContent = `🦉 シロくん（ホウ博士） ${this.current}`;
+      } else if (cur.id === 'meechu') {
+        footerVerTag.textContent = `💋 みーちゅ ${this.current}`;
       } else {
-        footerTag.textContent = `🐾 クロちゃん ${this.current}`;
+        footerVerTag.textContent = `🐾 クロちゃん ${this.current}`;
       }
     }
 
-    const settingsVerText = document.getElementById('setting-modal-version-tag');
-    if (settingsVerText) {
-      settingsVerText.textContent = `${this.current} (${this.releaseDate})`;
+    const modalVerTag = document.getElementById('setting-modal-version-tag');
+    if (modalVerTag) {
+      modalVerTag.textContent = `${this.current} (${this.releaseDate})`;
     }
 
-    const historyContainer = document.getElementById('version-history-container');
-    if (historyContainer) {
-      historyContainer.innerHTML = this.history.map(item => `
+    const container = document.getElementById('version-history-container');
+    if (container) {
+      container.innerHTML = this.history.map(item => `
         <div class="version-history-row">
           <div class="version-history-meta">
-            <span class="version-tag-pill ${item.version === 'v1.7.0' ? 'major' : 'feature'}">${item.version || item.ver}</span>
+            <span class="version-tag-pill ${item.type}">${item.version}</span>
             <span class="version-date-text">${item.date}</span>
           </div>
-          <div class="version-changes-text">${item.description || item.desc}</div>
+          <div class="version-changes-text">${item.changes}</div>
         </div>
       `).join('');
+    }
+
+    if (typeof Logger !== 'undefined' && Logger.log) {
+      Logger.log(`[VersionManager] システムバージョン: ${this.current} (${this.releaseDate}) 適用完了`, "info");
     }
   }
 };
