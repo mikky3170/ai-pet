@@ -1,10 +1,10 @@
-<!-- [稼働Ver 作業版 Rev.22] エンジン分割対応スクリプトローダー更新・写真直近3日ハイブリッド退避・記憶帳単体マージ読込・完全バックアップ1本化 -->
+<!-- [稼働Ver 作業版 Rev.24] 静的同期スクリプト読み込み化・依存順序完全保証・起動安定化 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>AIペット クロちゃん＆シロくん🐾🦉</title>
+  <title>AIペット クロちゃん＆シロくん＆みーちゅ🐾🦉💋</title>
 
   <!-- キャッシュ完全無効化設定 -->
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.6.3_rev22">
+  <link rel="stylesheet" href="style.css?v=v1.6.5_rev24">
 </head>
 <body>
 
@@ -380,6 +380,7 @@
         <div class="segment-capsule-row" id="character-selector-segment-group">
           <button type="button" class="segment-btn is-active pink" data-char-id="kuro">🐾 クロちゃん（甘えん坊子猫）</button>
           <button type="button" class="segment-btn" data-char-id="shiro">🦉 シロくん（知性派ホウ博士）</button>
+          <button type="button" class="segment-btn" data-char-id="meechu">💋 みーちゅ（博多弁のお姉さま）</button>
         </div>
       </div>
 
@@ -403,19 +404,20 @@
             <div style="font-weight:900; color:#e11d48; font-size:12px; margin-bottom:4px;">⚠️ ネット調べもの・リアルタイム最新情報についてのご注意</div>
             <div style="font-size:11px; color:#9f1239; line-height:1.5;">
               ・<b>ネット調べもの・映画・一般的な解説</b>：おてつだいモードで「〜を調べて」「ネット検索して」と指示した内容は、Gemini連携AIの知識ベースでその場ですぐに解説します。<br>
-              ・<b>最新のお店・場所・今朝のニュース</b>：クロちゃん・ホウ博士が対話の最後に出してくれる<b>【Googleマップ】や【Googleニュース】のカードリンク</b>を押すことで、現在営業中の最新の実在店舗や最新記事一覧を1タップで直接ご確認いただけます🐾
+              ・<b>最新のお店・場所・今朝のニュース</b>：クロちゃん・ホウ博士・みーちゅが対話の最後に出してくれる<b>【Googleマップ】や【Googleニュース】のカードリンク</b>を押すことで、現在営業中の最新の実在店舗や最新記事一覧を1タップで直接ご確認いただけます🐾
             </div>
           </div>
 
           <div class="manual-sec-title">🐾 パートナーの仲間たち</div>
           <div>
             ・<b>クロちゃん🐾</b>：ノルウェージャンフォレストキャットの1歳の女の子。座ると膝の上、寝転ぶとおなかに乗ってくる甘えん坊！前世は大発明家で珍発明の昔話をしてくれます♪<br>
-            ・<b>シロくん（ホウ博士）🦉</b>：手のひらサイズのメガネフクロウ。未来の超時空研究所から迷い込んできた大天才学者！助手の右肩と左腕が大のお気に入りで、軽すぎて風に飛ばされそうになる可愛いツンデレですホ！
+            ・<b>シロくん（ホウ博士）🦉</b>：手のひらサイズのメガネフクロウ。未来の超時空研究所から迷い込んできた大天才学者！助手の右肩と左腕が大のお気に入りで、軽すぎて風に飛ばされそうになる可愛いツンデレですホ！<br>
+            ・<b>みーちゅ💋</b>：純白のノルウェージャンフォレストキャットのお姉さま。落ち着きと色香に満ちた博多美人で、頑張り屋のあなたを優しく全肯定して甘やかしてくれます♡
           </div>
 
           <div class="manual-sec-title">🗣️ 基本のお話し方</div>
           <div>
-            マイクに向かって「おはよう」「いま何時？」「今日何日？」「今日の気温は？」と気軽に話しかけてニャ！いつもおやびん（シロくんの場合は助手）の声をしっかり聴いています♪
+            マイクに向かって「おはよう」「いま何時？」「今日何日？」「今日の気温は？」と気軽に話しかけてニャ！いつもおやびん（シロくんの場合は助手、みーちゅの場合はあなた）の声をしっかり聴いています♪
           </div>
 
           <div class="manual-sec-title">👓 2つのモードと話しかけキーワード</div>
@@ -512,6 +514,7 @@
         <label>肉声ボイス（VOICEVOX）:</label>
         <div class="voice-chip-container" id="voice-chip-container">
           <button type="button" class="voice-chip-btn is-active" data-voice-id="10">🌟 雨晴はう<span>子猫声</span></button>
+          <button type="button" class="voice-chip-btn" data-voice-id="14">💋 冥鳴ひまり<span>色っぽ・囁き</span></button>
           <button type="button" class="voice-chip-btn" data-voice-id="3">🌱 ずんだもん<span>博士・元気</span></button>
           <button type="button" class="voice-chip-btn" data-voice-id="55">🦉 白上虎太郎<span>知性派</span></button>
           <button type="button" class="voice-chip-btn" data-voice-id="29">7️⃣ ナンバーセブン<span>クリア</span></button>
@@ -697,7 +700,7 @@
             <input type="text" id="home-coords-input" placeholder="例: 35.7582, 139.4678 または 東京都東村山市本町1丁目">
             <div class="home-coord-row">
               <button type="button" class="btn-coord-action" id="btn-get-current-home">📍 現在地を自宅にセット</button>
-              <button type="button" class="btn-coord-action" id="btn-copy-home-coords">📋 座標をコピー</button>
+              <button type="button" class="btn-copy-home-coords">📋 座標をコピー</button>
             </div>
           </div>
 
@@ -706,7 +709,7 @@
             <input type="text" id="work-coords-input" placeholder="例: 35.6812, 139.7671 または 東京都千代田区丸の内1丁目">
             <div class="home-coord-row">
               <button type="button" class="btn-coord-action" id="btn-get-current-work">📍 現在地を会社にセット</button>
-              <button type="button" class="btn-coord-action" id="btn-copy-work-coords">📋 座標をコピー</button>
+              <button type="button" class="btn-copy-work-coords">📋 座標をコピー</button>
             </div>
           </div>
 
@@ -762,27 +765,15 @@
     </div>
   </div>
 
-  <!-- スクリプト動的タイムスタンプ自動ローダー（キャッシュ永久無効化・依存順序厳格保証） -->
-  <script>
-    (function() {
-      const timestamp = Date.now();
-      const files = [
-        'char_kuro.js',
-        'char_shiro.js',
-        'version.js',
-        'storage_engine.js',
-        'io_engine.js',
-        'avatar_renderer.js',
-        'ai_thought.js',
-        'app.js'
-      ];
-      files.forEach(function(file) {
-        const s = document.createElement('script');
-        s.src = file + '?t=' + timestamp;
-        s.async = false;
-        document.body.appendChild(s);
-      });
-    })();
-  </script>
+  <!-- スクリプト静的同期ローダー（依存順序厳格保証・キャッシュバスティング） -->
+  <script src="char_kuro.js?v=v1.6.5_rev24"></script>
+  <script src="char_shiro.js?v=v1.6.5_rev24"></script>
+  <script src="char_meechu.js?v=v1.6.5_rev24"></script>
+  <script src="version.js?v=v1.6.5_rev24"></script>
+  <script src="storage_engine.js?v=v1.6.5_rev24"></script>
+  <script src="io_engine.js?v=v1.6.5_rev24"></script>
+  <script src="avatar_renderer.js?v=v1.6.5_rev24"></script>
+  <script src="ai_thought.js?v=v1.6.5_rev24"></script>
+  <script src="app.js?v=v1.6.5_rev24"></script>
 </body>
 </html>
