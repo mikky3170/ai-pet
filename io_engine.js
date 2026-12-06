@@ -214,11 +214,10 @@ const CurrentCharacterFallback = {
   getRealAccessorySvg: () => ""
 };
 
-const getCurChar = () => {
+var getCurChar = window.getCurChar || function() {
   const activeId = localStorage.getItem('kuro_active_character') || 'kuro';
-  if (activeId === 'shiro' && window.Character_Shiro) {
-    return window.Character_Shiro;
-  }
+  if (activeId === 'shiro' && window.Character_Shiro) return window.Character_Shiro;
+  if (activeId === 'meechu' && window.Character_Meechu) return window.Character_Meechu;
   return window.Character_Kuro || CurrentCharacterFallback;
 };
 window.getCurChar = getCurChar;
