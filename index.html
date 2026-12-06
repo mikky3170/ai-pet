@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.24] 静的同期スクリプト読み込み化・依存順序完全保証・起動安定化 -->
+<!-- [稼働Ver 作業版 Rev.25] 特定ゴミ写真消去ロジック撤退・パートナー選択UI構造適正化・静的同期ローダー完全保証 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.6.5_rev24">
+  <link rel="stylesheet" href="style.css?v=v1.6.5_rev25">
 </head>
 <body>
 
@@ -378,9 +378,18 @@
       <div class="setting-section-header">🐾 パートナーの選択（キャラクター切替）</div>
       <div class="form-group">
         <div class="segment-capsule-row" id="character-selector-segment-group">
-          <button type="button" class="segment-btn is-active pink" data-char-id="kuro">🐾 クロちゃん（甘えん坊子猫）</button>
-          <button type="button" class="segment-btn" data-char-id="shiro">🦉 シロくん（知性派ホウ博士）</button>
-          <button type="button" class="segment-btn" data-char-id="meechu">💋 みーちゅ（博多弁のお姉さま）</button>
+          <button type="button" class="segment-btn is-active pink" data-char-id="kuro">
+            <span class="seg-btn-main">🐾 クロちゃん</span>
+            <span class="seg-btn-sub">甘えん坊子猫</span>
+          </button>
+          <button type="button" class="segment-btn" data-char-id="shiro">
+            <span class="seg-btn-main">🦉 シロくん</span>
+            <span class="seg-btn-sub">知性派ホウ博士</span>
+          </button>
+          <button type="button" class="segment-btn" data-char-id="meechu">
+            <span class="seg-btn-main">💋 みーちゅ</span>
+            <span class="seg-btn-sub">博多のお姉さま</span>
+          </button>
         </div>
       </div>
 
@@ -417,7 +426,7 @@
 
           <div class="manual-sec-title">🗣️ 基本のお話し方</div>
           <div>
-            マイクに向かって「おはよう」「いま何時？」「今日何日？」「今日の気温は？」と気軽に話しかけてニャ！いつもおやびん（シロくんの場合は助手、みーちゅの場合はあなた）の声をしっかり聴いています♪
+            マイクに向かって「おはよう」「いま何時？」「今日何日？」「今日の気温は？」と気軽に話しかけてニャ！いつもおやびん（シロくんの場合は助手、みーちゅの場合はミッキーさん）の声をしっかり聴いています♪
           </div>
 
           <div class="manual-sec-title">👓 2つのモードと話しかけキーワード</div>
@@ -660,11 +669,6 @@
       <div class="form-group">
         <label>画面表示の整理:</label>
         <button type="button" class="btn-clear-timeline" id="btn-clear-chat-display">🧹 画面の会話表示をクリア（お掃除）</button>
-
-        <!-- ★ 今回限定：クロ・シロの特定ゴミ写真ピンポイント安全消去ボタン -->
-        <button type="button" class="btn-clear-timeline" id="btn-purge-ghost-photos" style="background:linear-gradient(135deg, #ef4444, #dc2626); color:#ffffff; border:none; margin-top:10px; font-weight:900; box-shadow:0 3px 10px rgba(239, 68, 68, 0.35);">
-          🧹 【今回限定】特定ゴミ写真の安全消去（クロ:11/14,16,17 / シロ:11/8,11,18）
-        </button>
       </div>
 
       <div class="setting-section-header">📜 バージョン更新履歴（最新10件）</div>
@@ -766,14 +770,14 @@
   </div>
 
   <!-- スクリプト静的同期ローダー（依存順序厳格保証・キャッシュバスティング） -->
-  <script src="char_kuro.js?v=v1.6.5_rev24"></script>
-  <script src="char_shiro.js?v=v1.6.5_rev24"></script>
-  <script src="char_meechu.js?v=v1.6.5_rev24"></script>
-  <script src="version.js?v=v1.6.5_rev24"></script>
-  <script src="storage_engine.js?v=v1.6.5_rev24"></script>
-  <script src="io_engine.js?v=v1.6.5_rev24"></script>
-  <script src="avatar_renderer.js?v=v1.6.5_rev24"></script>
-  <script src="ai_thought.js?v=v1.6.5_rev24"></script>
-  <script src="app.js?v=v1.6.5_rev24"></script>
+  <script src="char_kuro.js?v=v1.6.5_rev25"></script>
+  <script src="char_shiro.js?v=v1.6.5_rev25"></script>
+  <script src="char_meechu.js?v=v1.6.5_rev25"></script>
+  <script src="version.js?v=v1.6.5_rev25"></script>
+  <script src="storage_engine.js?v=v1.6.5_rev25"></script>
+  <script src="io_engine.js?v=v1.6.5_rev25"></script>
+  <script src="avatar_renderer.js?v=v1.6.5_rev25"></script>
+  <script src="ai_thought.js?v=v1.6.5_rev25"></script>
+  <script src="app.js?v=v1.6.5_rev25"></script>
 </body>
 </html>
