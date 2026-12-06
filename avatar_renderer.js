@@ -1,4 +1,4 @@
-// [アバター描画＆アニメーションエンジン] 作業版 Rev.1
+// [アバター描画＆アニメーションエンジン] 作業版 Rev.2
 /* ==========================================================================
    AIペット アバターレンダラー (avatar_renderer.js)
    - 【責務】ペットの外観描画、SVG動的変形、瞬き・まぶた制御、装飾調整
@@ -8,6 +8,7 @@
      - プラグイン委譲型まぶた幾何学変形（cur.applyEyelidTransform）
      - リアル装飾（メガネ・帽子）の位置・スケール・回転CSS適用
      - ポフ煙・電球・ハート・あくび・空中くるりん着地トリガー
+     - クロちゃん・シロくん・みーちゅのマルチキャラクター完全対応
    ========================================================================== */
 
 class CatAvatarRenderer {
@@ -53,12 +54,12 @@ class CatAvatarRenderer {
   updateCharacterClass() {
     const cur = getCurChar();
     if (this.wrapper) {
-      this.wrapper.classList.remove('is-char-kuro', 'is-char-shiro');
+      this.wrapper.classList.remove('is-char-kuro', 'is-char-shiro', 'is-char-meechu');
       this.wrapper.classList.add(`is-char-${cur.id}`);
     }
     const adjustStage = document.getElementById('adjust-preview-stage');
     if (adjustStage) {
-      adjustStage.classList.remove('is-char-kuro', 'is-char-shiro');
+      adjustStage.classList.remove('is-char-kuro', 'is-char-shiro', 'is-char-meechu');
       adjustStage.classList.add(`is-char-${cur.id}`);
     }
   }
@@ -77,7 +78,7 @@ class CatAvatarRenderer {
           }
         };
         img.onload = () => {
-          if (img.src.endsWith('.png') || cur.id === 'shiro') img.classList.add('is-png');
+          if (img.src.endsWith('.png') || cur.id === 'shiro' || cur.id === 'meechu') img.classList.add('is-png');
         };
       }
     });
@@ -103,7 +104,7 @@ class CatAvatarRenderer {
       const img = document.getElementById(`img-${emotion}`);
       if (!img) return;
       const checkFormat = () => {
-        if (img.currentSrc?.endsWith('.png') || img.src?.endsWith('.png') || cur.id === 'shiro') {
+        if (img.currentSrc?.endsWith('.png') || img.src?.endsWith('.png') || cur.id === 'shiro' || cur.id === 'meechu') {
           img.classList.add('is-png');
         } else {
           img.classList.remove('is-png');
