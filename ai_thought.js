@@ -1,4 +1,4 @@
-// [Gemini AI思考エンジン] 作業版 Rev.1
+// [Gemini AI思考エンジン] 作業版 Rev.2
 /* ==========================================================================
    AIペット Gemini AI思考エンジン (ai_thought.js)
    - 【責務】Gemini API連携、プロンプト動的構築、自発独り言生成、絵日記要約
@@ -489,7 +489,7 @@ ${listText}
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          system_instruction: { parts: [{ text: `You are ${cur.name}. You MUST write in Japanese only. Output must strictly follow the format: diary body on the first lines, followed by 【${cur.title || cur.name}のひとこと：...】 on the last line. Do NOT output any duplicate dates/weather greetings in the body. Any English text is strictly forbidden.` }] },
+          system_instruction: { parts: [{ text: `You are ${cur.name}. You MUST write in Japanese only. Output must strictly follow the format: diary body on the first lines, followed by 【${cur.name}のひとこと：...】 on the last line. Do NOT output any duplicate dates/weather greetings in the body. Any English text is strictly forbidden.` }] },
           contents: [{ role: 'user', parts: [{ text: diaryPrompt }] }],
           generationConfig: { temperature: 0.7, maxOutputTokens: 850 }
         })
@@ -505,17 +505,17 @@ ${listText}
           let content = clean;
           let extractedComment = "";
 
-          const commentPattern = /(?:【|\n|\s)*(?:🐾|🦉\s*)?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?\s*([^\n】]+)(?:】)?/iu;
+          const commentPattern = /(?:【|\n|\s)*(?:🐾|🦉|💋\s*)?(?:クロちゃん|クロ|ホウ博士|シロくん|シロ|みーちゅ)の(?:ひとこと|一言|ひ定義|メッセージ)[:：]?\s*([^\n】]+)(?:】)?/iu;
           const match = clean.match(commentPattern);
 
           if (match) {
             extractedComment = match[1].replace(/】+$/, '').trim();
-            content = clean.replace(/(?:【|\n|\s)*(?:🐾|🦉\s*)?(?:クロ|ホウ博士|シロ)の(?:ひとこと|一言|メッセージ)[:：]?\s*[\s\S]*$/iu, '').trim();
+            content = clean.replace(/(?:【|\n|\s)*(?:🐾|🦉|💋\s*)?(?:クロちゃん|クロ|ホウ博士|シロくん|シロ|みーちゅ)の(?:ひとこと|一言|ひ言|メッセージ)[:：]?\s*[\s\S]*$/iu, '').trim();
           } else {
             const sentences = clean.split(/[。！？\n]+/).map(s => s.trim()).filter(Boolean);
             if (sentences.length >= 2) {
               const lastSentence = sentences[sentences.length - 1];
-              if (lastSentence.length <= 60 && /(?:だニャ|ニャン|ホ！|ホ♪|おやびん|助手)/.test(lastSentence)) {
+              if (lastSentence.length <= 60 && /(?:だニャ|ニャン|ホ！|ホ♪|おやびん|助手|みーちゅ)/.test(lastSentence)) {
                 extractedComment = lastSentence;
                 sentences.pop();
                 content = sentences.join('\n').trim();
