@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.52] マナーモード絵日記朗読時安心トースト案内追加・特定ゴミ写真消去ロジック完全撤退・みーちゅ自然な博多美人調声＆呼びかけ適正化司令塔
+// [稼働Ver 作業版 Rev.53] 気象予報連動・朝の服装＆傘アドバイス（カメラなし）と服装チェック（カメラ起動）完全聞き分け・ラッキーカラーコーデ判定実装司令塔
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【純化設計】
@@ -9,7 +9,7 @@
      - 時間・記憶・退避: storage_engine.js (TimeProvider, LocalArchiveDB, StorageManager)
    - 【責務】中央司令塔（AppCore）
      - アプリ状態遷移・ライフサイクル管理
-     - ユーザー入力・音声・カメラ・対面認識・ゲームディスパッチ
+     - ユーザー入力・音声・カメラ・対面認識・気象服装アドバイス・ゲームディスパッチ
      - おやつ・スキンシップ・挨拶・台詞のキャラクタープラグイン委譲（ポリモーフィズム）
      - 絵日記アルバムスタジオ、お顔帳登録、タイマー、設定モーダル
      - クロちゃん・シロくん・みーちゅの3大キャラクター完全連動
@@ -1341,7 +1341,7 @@ const AppCore = {
       if (cur.id === 'shiro') thoughtPrompt = "この写真を観察して分析・考察を聞かせてくれホ！";
       else if (cur.id === 'meechu') thoughtPrompt = "この写真を見て感想を聞かせてほしいな♡";
 
-      this.executeThought(thoughtPrompt, originalBase64, true, false, false);
+      this.executeThought(thoughtPrompt, originalBase64, true, false, false, false);
       photoInput.value = '';
     };
   },
@@ -1485,6 +1485,7 @@ const AppCore = {
     const isShiro = (cur.id === 'shiro');
     const isMeechu = (cur.id === 'meechu');
 
+    // 1. タイマー操作中断判定
     if (/(?:タイマー.*(?:止めて|やめて|消して|ストップ)|アラーム.*(?:止めて|消して|ストップ))/.test(text)) {
       this.cancelKitchenTimer(true);
       let rep = "タイマーを止めたニャン🔔🐾";
@@ -1497,6 +1498,7 @@ const AppCore = {
       return;
     }
 
+    // 2. お休みからの復帰判定
     if (!this.state.isRunning) {
       this.state.isRunning = true;
       const petContainer = document.getElementById('pet-container');
@@ -1524,7 +1526,21 @@ const AppCore = {
       return;
     }
 
-    const isFacePrompt = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて|(?:私|僕|俺|自分|うち)の?お?顔.*(?:見て|みて|わかる|誰|だれ)|お?顔.*(?:見て|みて|わかる|誰|だれ)|今日.*(?:服|服装|格好|ネクタイ|ファッション).*(?:どう|似合|チェック)|(?:この|その|私.*)服.*(?:どう|似合)|(?:疲れて|元気|眠そう|変な顔|変顔|笑顔|にっこり).*(?:見える|見て|わかる|どう)|インカメラ.*(?:見て|覗いて)|カメラ.*(?:見て|覗いて))/i.test(text);
+    // 3. 【最優先先行判定】毎朝の気象連動・服装＆傘アドバイス（カメラなし）
+    const isWeatherAdvicePrompt = /(?:どうしたらいい|どうすればいい|何着て|何着たら|なにを着|どれを着|着ていけば|着ていったら|上着.*(?:いる|必要|どう)|傘.*(?:いる|必要|持っ)|コート.*(?:いる|必要|どう)|半袖.*(?:大丈夫|いい)|長袖.*(?:いい))/i.test(text);
+
+    if (isWeatherAdvicePrompt) {
+      Toast.show("最新の気象予報を確認中…🌤️", "info", 1600);
+      this.transitionTo('THINKING');
+      if (this.avatar) this.avatar.setEmotion('thinking');
+
+      await LocationProvider.fetchLocationOnDemand(false);
+      this.executeThought(text, null, false, false, false, true);
+      return;
+    }
+
+    // 4. 【後続判定】インカメラ対面・服装チェック＆ラッキーカラー・表情・物当て判定（カメラ起動）
+    const isFacePrompt = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて|(?:私|僕|俺|自分|うち)の?お?顔.*(?:見て|みて|わかる|誰|だれ)|お?顔.*(?:見て|みて|わかる|誰|だれ)|今日.*(?:服|服装|格好|ネクタイ|ファッション).*(?:どう|似合|チェック|見て|いい感じ|いかが)|(?:この|その|私.*)服.*(?:どう|似合|変じゃ)|(?:疲れて|元気|眠そう|変な顔|変顔|笑顔|にっこり).*(?:見える|見て|わかる|どう)|インカメラ.*(?:見て|覗いて)|カメラ.*(?:見て|覗いて))/i.test(text);
     const isThingQuizPrompt = /(?:これ.*(?:何だ|なに|なーんだ|なんだ|何でしょう|なんでしょう|当てて|わかる|見える)|何.*(?:当てて|持ってる)|カメラ.*(?:写ってる.*何|これ.*何))/i.test(text);
 
     if (isFacePrompt || isThingQuizPrompt) {
@@ -1541,7 +1557,7 @@ const AppCore = {
 
       const snapshotBase64 = await CameraProvider.captureSnapshotSilent(420, 0.65);
       if (snapshotBase64) {
-        this.executeThought(text, snapshotBase64, false, isFacePrompt, isThingQuizPrompt);
+        this.executeThought(text, snapshotBase64, false, isFacePrompt, isThingQuizPrompt, false);
         return;
       } else {
         let errFaceMsg = "インカメラがうまく開けなかったニャ…！カメラの設定を確認してみてニャン🐾";
@@ -1556,21 +1572,22 @@ const AppCore = {
       }
     }
 
+    // 5. 機能案内
     if (/(?:何ができる|なにができる|何ができるの|なにができるの|何して遊ぶ|なにができるか教えて)/.test(text)) {
       const isAssistant = this.state.isAssistantMode;
       let guideText = "";
       if (isShiro) {
         guideText = isAssistant
           ? "おてつだいモードでは、【現在地からのマップ案内】、【最新ニュース一覧】、【映画やネットの調べもの解説】を承るホ！何を調べるホ？🦉"
-          : "なかよしモードでは、『だーれだ？（お顔当て）』『これなんだ？（もの当てクイズ）』『しりとり』『知恵比べクイズ・なぞなぞ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉";
+          : "なかよしモードでは、『だーれだ？（お顔当て）』『今日の服装チェック』『これなんだ？（もの当てクイズ）』『しりとり』『知恵比べクイズ・なぞなぞ』『お散歩ミッション』『星占い』でボクと勝負できるホ！何をして遊ぶホ？🦉";
       } else if (isMeechu) {
         guideText = isAssistant
           ? "おてつだいモードでは、【近くの美味しいお店や場所のマップ探し】、【最新ニュース一覧】、【映画や調べものの詳しい解説】を案内できるよ♡ 何を調べようか？🐾"
-          : "なかよしモードでは、『だーれだ？（お顔当てゲーム）』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ・知恵比べ』『お散歩ミッション』『今日の運勢占い』で一緒に仲良く遊べるよ♡ 何して遊ぶ？🐾";
+          : "なかよしモードでは、『だーれだ？（お顔当てゲーム）』『今日のお洋服チェック』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ・知恵比べ』『お散歩ミッション』『今日の運勢占い』で一緒に仲良く遊べるよ♡ 何して遊ぶ？🐾";
       } else {
         guideText = isAssistant
           ? "おてつだいモードでは、【近くのお店や場所のマップ探し】、【最新ニュース一覧】、【映画やネットの調べもの解説】ができるニャン👓 何を調べるニャ？🐾"
-          : "なかよしモードでは、『だーれだ？（お顔当て）』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ』『お散歩ミッション』『今日の運勢』で一緒に遊べるニャン🐾 なにして遊ぶニャ？";
+          : "なかよしモードでは、『だーれだ？（お顔当て）』『今日の服チェック』『これなんだ？（もの当てクイズ）』『しりとり』『なぞなぞ』『お散歩ミッション』『今日の運勢』で一緒に遊べるニャン🐾 なにして遊ぶニャ？";
       }
 
       this.audio.speak(guideText, null, () => this.renderBubble('model', guideText), () => {
@@ -1579,6 +1596,7 @@ const AppCore = {
       return;
     }
 
+    // 6. しりとりゲーム判定
     if (/(?:しりとり.*(?:しよ|やろ|しよう|やろう|スタート)|しりとり)/.test(text) && !this.state.isShiritoriActive) {
       this.state.isShiritoriActive = true;
     } else if (/(?:しりとり.*(?:やめ|終わり|おわり|ストップ)|もうやめ)/.test(text)) {
@@ -1606,6 +1624,7 @@ const AppCore = {
       return;
     }
 
+    // 7. 日記まとめ要求
     const isDiary = /(?:今日|きょう)?(?:の)?(?:絵?日記|にっき|日誌).*(?:書いて|まとめて|記録して)/.test(text);
     if (isDiary) {
       this.audio.playImmediateFiller('think');
@@ -1635,6 +1654,7 @@ const AppCore = {
       return;
     }
 
+    // 8. タイマー設定要求
     if (/(?:タイマー|測って|計って|カウント)/.test(text)) {
       const normText = this._normalizeNumbers(text);
       let totalSec = 0;
@@ -1665,6 +1685,7 @@ const AppCore = {
       }
     }
 
+    // 9. 現在地要求
     if (/(?:いまどこ|今どこ|ここどこ|どこにいる)/.test(text)) {
       Toast.show("現在地を確認中…📍", "info", 1500);
       await LocationProvider.fetchLocationOnDemand(false);
@@ -1697,6 +1718,7 @@ const AppCore = {
       return;
     }
 
+    // 10. 時計要求
     if (/(?:いま何時|今何時)/.test(text)) {
       const info = TimeProvider.getCurrentInfo();
       this.audio.speak(info.spokenClock, null, () => this.renderBubble('model', info.clockDisplay), () => {
@@ -1705,6 +1727,7 @@ const AppCore = {
       return;
     }
 
+    // 11. 日付要求
     if (/(?:今日何日|きょう何日|何曜日)/.test(text)) {
       const info = TimeProvider.getCurrentInfo();
       this.audio.speak(info.spokenDate, null, () => this.renderBubble('model', info.dateDisplay), () => {
@@ -1713,14 +1736,20 @@ const AppCore = {
       return;
     }
 
+    // 12. 単純な天気・気温問い合わせ
     if (/(?:(?:今日|きょう|いま|現在)?の?(?:天気|気温|温度).*?(?:どれくらい|どう|教えて|なに|何|何度)|(?:天気|気温|温度).*?(?:どう|どんな|教えて)|いま何度|今日何度)/.test(text)) {
+      await LocationProvider.fetchLocationOnDemand(false);
       const w = LocationProvider.weather || "快晴";
       const t = LocationProvider.temperature !== null ? `${LocationProvider.temperature}度` : "10度";
+      const maxT = LocationProvider.tempMax !== null ? `最高${LocationProvider.tempMax}度、` : "";
+      const minT = LocationProvider.tempMin !== null ? `最低${LocationProvider.tempMin}度、` : "";
+      const pop = LocationProvider.precipProb !== null ? `降水確率は${LocationProvider.precipProb}パーセント` : "";
+      
       let suffix = 'ニャン🐾';
       if (isShiro) suffix = 'ホ！🦉';
       else if (isMeechu) suffix = 'よ♡🐾';
 
-      const rep = `きょうは${w}で、気温は${t}だ${suffix}`;
+      const rep = `きょうは${w}で、いまは${t}だ${suffix} ${maxT}${minT}${pop}だ${suffix}`;
 
       this.audio.speak(rep, null, () => this.renderBubble('model', rep), () => {
         this.state.isProcessingInput = false;
@@ -1728,10 +1757,11 @@ const AppCore = {
       return;
     }
 
+    // 13. 通常のAI対話へ
     this.executeThought(text);
   },
 
-  async executeThought(promptText, photoBase64 = null, isPhotoAlreadyLogged = false, isFaceRecognition = false, isThingQuiz = false) {
+  async executeThought(promptText, photoBase64 = null, isPhotoAlreadyLogged = false, isFaceRecognition = false, isThingQuiz = false, isWeatherAdvice = false) {
     this.transitionTo('THINKING');
     if (this.avatar && this.state.isRunning) this.avatar.setEmotion('thinking');
     const cur = getCurChar();
@@ -1742,7 +1772,11 @@ const AppCore = {
     if (isShiro) bubbleText = `${cur.title || cur.name}が計算中ホ…💭`;
     else if (isMeechu) bubbleText = `みーちゅが考えよるよ…💭♡`;
 
-    if (isThingQuiz) {
+    if (isWeatherAdvice) {
+      if (isShiro) bubbleText = "ホウ博士が今日の気象を分析中ホ…🌤️";
+      else if (isMeechu) bubbleText = "みーちゅがお天気と服装を考えよるよ…🌤️♡";
+      else bubbleText = "クロがお天気と服装を考えてるニャ…🌤️";
+    } else if (isThingQuiz) {
       if (isShiro) bubbleText = "ホウ博士が物を観察中ホ…🔍";
       else if (isMeechu) bubbleText = "みーちゅが何か当てよるよ…🔍♡";
       else bubbleText = "クロが何だか当ててるニャ…🔍";
@@ -1758,7 +1792,7 @@ const AppCore = {
     
     try {
       const rawLogs = StorageManager.loadRecentTimelineLogs();
-      const res = await this.ai.generateReply(promptText, rawLogs, getCurChar(), this.memories, photoBase64, isFaceRecognition, isThingQuiz);
+      const res = await this.ai.generateReply(promptText, rawLogs, getCurChar(), this.memories, photoBase64, isFaceRecognition, isThingQuiz, isWeatherAdvice);
 
       if (res.aborted) {
         if (bubble) bubble.closest('.chat-row')?.remove();
