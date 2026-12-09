@@ -1,10 +1,10 @@
-<!-- [作業版 Rev.11] 起動時前回データ自動復元・ヘッダー再配置・全写真アルバム（カレンダー＆タイムライン両搭載）・完全設定ダッシュボード・本格取扱説明書・写真参照元SSOT根本根治 -->
+<!-- [作業版 Rev.12] みーちゅ（💋）完全統合・起動時前回データ自動復元・ヘッダー再配置・全写真アルバム（カレンダー＆タイムライン両搭載）・完全設定ダッシュボード・本格取扱説明書・写真参照元SSOT根本根治 -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉 v1.6.3</title>
+  <title>AIペットの思い出アルバム ＆ バックアップ ビューワー＆エディター🐾🦉💋 v1.7.3</title>
 
   <style>
     :root {
@@ -1143,10 +1143,10 @@
     <div class="header-logo">
       <span id="header-logo-icon">🐾</span>
       <span id="header-logo-title">AIペットの思い出ビューワー ＆ エディター</span>
-      <span class="badge" id="header-pkg-version">v1.6.3 対応</span>
+      <span class="badge" id="header-pkg-version">v1.7.3 対応</span>
     </div>
 
-    <!-- ★ ご指示に基づく直感的なボタン並び順 -->
+    <!-- 直感的なボタン並び順 -->
     <div class="header-actions">
       <!-- 1. 表示モード切替（見開き絵日記 ＆ 全写真アルバム） -->
       <div class="view-mode-switcher" id="view-mode-switcher" style="display:none;">
@@ -1208,7 +1208,7 @@
         <div class="diary-page-header">
           <div class="diary-page-date">
             <span>📅</span>
-            <span id="diary-full-date-disp">2026年12月05日</span>
+            <span id="diary-full-date-disp">2026年12月06日</span>
           </div>
           <div class="diary-page-meta">
             <span id="diary-weather-disp">🌤️ 快晴</span>
@@ -1392,7 +1392,7 @@
         <div class="guide-block">
           <div class="guide-block-title">🌟 1. 本ツールの目的とできること</div>
           <div>
-            本ツールは、スマートフォンで暮らすAIペット（クロちゃん🐾 / ホウ博士🦉）との日々の思い出を、PCの大画面でゆったり鑑賞・永久保存し、快適に設定推敲を行うための専用デスクトップ環境です。
+            本ツールは、スマートフォンで暮らすAIペット（クロちゃん🐾 / ホウ博士🦉 / みーちゅ💋）との日々の思い出を、PCの大画面でゆったり鑑賞・永久保存し、快適に設定推敲を行うための専用デスクトップ環境です。
           </div>
           <div class="guide-steps-list">
             <div><b>① 見開き絵日記鑑賞:</b> 過去全期間の絵日記と、当時の生き生きとした会話ログを左右対照で振り返ることができます。</div>
@@ -1455,7 +1455,8 @@
   <script src="version.js"></script>
   <script>
     /* ==========================================================================
-       AIペットの思い出ビューワー ＆ 完全バックアップエディターOS (Rev.11)
+       AIペットの思い出ビューワー ＆ 完全バックアップエディターOS (Rev.12)
+       - みーちゅ（💋）完全統合・アイコン＆スケッチ＆呼び名対応
        - 起動時自動復元キャッシュ（LocalStorage "kuro_viewer_cached_backup"）
        - 写真参照元SSOT（Single Source of Truth）徹底：diary.photoの未練フォールバック完全撤廃
        - 全写真アルバム：カレンダービュー ＆ タイムラインビューのハイブリッド両搭載
@@ -1553,14 +1554,31 @@
 
     function getPackageCharacterMeta(pkg) {
       const cId = pkg?.characterId || pkg?.settings?.activeCharacter || 'kuro';
-      const cName = pkg?.characterName || (cId === 'shiro' ? 'シロ' : 'クロ');
-      const cTitle = pkg?.characterTitle || (cId === 'shiro' ? 'ホウ博士' : 'クロちゃん');
-      const ownerCall = pkg?.ownerCall || (cId === 'shiro' ? '助手' : 'おやびん');
-      const icon = (cId === 'shiro') ? '🦉' : '🐾';
+      let cName = 'クロ';
+      let cTitle = 'クロちゃん';
+      let ownerCall = 'おやびん';
+      let icon = '🐾';
+
+      if (cId === 'shiro') {
+        cName = pkg?.characterName || 'シロ';
+        cTitle = pkg?.characterTitle || 'ホウ博士';
+        ownerCall = pkg?.ownerCall || '助手';
+        icon = '🦉';
+      } else if (cId === 'meechu') {
+        cName = pkg?.characterName || 'みーちゅ';
+        cTitle = pkg?.characterTitle || 'みーちゅ';
+        ownerCall = pkg?.ownerCall || 'ミッキーさん';
+        icon = '💋';
+      } else {
+        cName = pkg?.characterName || 'クロ';
+        cTitle = pkg?.characterTitle || 'クロちゃん';
+        ownerCall = pkg?.ownerCall || 'おやびん';
+        icon = '🐾';
+      }
       return { id: cId, name: cName, title: cTitle, ownerCall, icon };
     }
 
-    /* ★ 起動時の前回データ自動復元チェック */
+    /* 起動時の前回データ自動復元チェック */
     window.addEventListener('DOMContentLoaded', () => {
       try {
         const cachedRaw = localStorage.getItem(CACHE_KEY);
@@ -1573,7 +1591,6 @@
           }
         }
       } catch(e) {}
-      // キャッシュなしの場合は初期ポータルを表示
       welcomePortal.style.display = 'flex';
       viewerMainArea.style.display = 'none';
     });
@@ -1589,7 +1606,6 @@
         }
 
         gPackageData = json;
-        // ブラウザに自動キャッシュ保持（次回起動時の即時展開用）
         try {
           localStorage.setItem(CACHE_KEY, JSON.stringify(json));
         } catch(quotaErr) {
@@ -1722,7 +1738,7 @@
       };
     }
 
-    /* ★ 見開き絵日記レンダラー（SSOT徹底：写真プールのみを真実の参照元とし、幽霊写真を根絶） */
+    /* 見開き絵日記レンダラー（SSOT徹底：写真プールのみを真実の参照元とし、幽霊写真を根絶） */
     function renderCurrentSpread() {
       const curIdx = gSortedDateKeys.indexOf(gCurrentDateKey);
       btnPrevDay.disabled = (curIdx >= gSortedDateKeys.length - 1);
@@ -1749,11 +1765,14 @@
 
       document.getElementById('diary-comment-label').textContent = `${meta.icon} ${meta.title}のひとこと:`;
 
-      // ★ 根本根治：写真プールのみを真実の参照元（SSOT）とする
-      const poolKey = meta.id === 'kuro' ? `kuro_daily_photos_${gCurrentDateKey}` : `kuro_daily_photos_${meta.id}_${gCurrentDateKey}`;
+      // 写真プールのみを真実の参照元（SSOT）とする
+      let poolKey = `kuro_daily_photos_${gCurrentDateKey}`;
+      if (meta.id !== 'kuro') {
+        poolKey = `kuro_daily_photos_${meta.id}_${gCurrentDateKey}`;
+      }
+
       let photos = (pkg.dailyPhotoPools && (pkg.dailyPhotoPools[poolKey] || pkg.dailyPhotoPools[`kuro_daily_photos_${gCurrentDateKey}`])) || [];
 
-      // 写真プールが0枚の場合は、絵日記に過去のゴミプロパティが残っていても問答無用で「写真なし（スケッチ）」
       const hasPhotos = (Array.isArray(photos) && photos.length > 0);
       const photoImg = document.getElementById('diary-main-photo-img');
       const photoBox = document.getElementById('diary-main-photo-box');
@@ -1793,14 +1812,29 @@
       } else {
         diaryPhotoContainer.style.display = 'none';
         diarySketchContainer.style.display = 'flex';
-        sketchIconStamp.textContent = meta.id === 'shiro' ? '🦉☀️' : '🐾☀️';
-        sketchTitleText.textContent = `🎨 ${meta.name}のお絵描きスケッチ`;
-        sketchSubtitleText.textContent = `『写真の代わりに${meta.name}が一生懸命お絵描きしたニャン♪』`;
+
+        if (meta.id === 'shiro') {
+          sketchIconStamp.textContent = '🦉☀️';
+          sketchTitleText.textContent = `🎨 ${meta.name}のお絵描きスケッチ`;
+          sketchSubtitleText.textContent = `『今日は写真の代わりにボクがスケッチを描いたホ！』`;
+        } else if (meta.id === 'meechu') {
+          sketchIconStamp.textContent = '💋☀️';
+          sketchTitleText.textContent = `🎨 ${meta.name}の想い出スケッチ`;
+          sketchSubtitleText.textContent = `『お写真の代わりに、うちが心を込めて描いたよ♡』`;
+        } else {
+          sketchIconStamp.textContent = '🐾☀️';
+          sketchTitleText.textContent = `🎨 ${meta.name}のお絵描きスケッチ`;
+          sketchSubtitleText.textContent = `『写真の代わりにクロが一生懸命お絵描きしたニャン♪』`;
+        }
       }
 
       const chatScroll = document.getElementById('chat-timeline-scroll');
       chatScroll.innerHTML = '';
-      const chatKey = meta.id === 'kuro' ? `kuro_daily_logs_${gCurrentDateKey}` : `kuro_daily_logs_${meta.id}_${gCurrentDateKey}`;
+      let chatKey = `kuro_daily_logs_${gCurrentDateKey}`;
+      if (meta.id !== 'kuro') {
+        chatKey = `kuro_daily_logs_${meta.id}_${gCurrentDateKey}`;
+      }
+
       let logs = (pkg.dailyChatLogs && (pkg.dailyChatLogs[chatKey] || pkg.dailyChatLogs[`kuro_daily_logs_${gCurrentDateKey}`])) || [];
 
       document.getElementById('chat-day-title').textContent = `${dateDisp.textContent} の会話`;
@@ -1896,18 +1930,15 @@
 
         const grid = card.querySelector('.calendar-grid');
 
-        // 月初日の曜日と最終日
         const firstDayOfWeek = new Date(year, month - 1, 1).getDay();
         const daysInMonth = new Date(year, month, 0).getDate();
 
-        // 空白パディング
         for (let i = 0; i < firstDayOfWeek; i++) {
           const empty = document.createElement('div');
           empty.className = 'calendar-cell is-empty-day';
           grid.appendChild(empty);
         }
 
-        // 日付セル
         for (let d = 1; d <= daysInMonth; d++) {
           const pad = n => String(n).padStart(2, '0');
           const dateStr = `${year}-${pad(month)}-${pad(d)}`;
@@ -1986,7 +2017,6 @@
         let dayKB = 0;
         photos.forEach(p => { dayKB += calcBase64KB(p.base64); });
 
-        // 絵日記の一言抜粋があれば添える
         const diary = (gPackageData.diaries || []).find(d => d.dateKey === dateKey);
         const snippet = diary?.partnerComment || diary?.kuroComment || "";
 
@@ -2071,7 +2101,7 @@
       };
     });
 
-    /* ★ 完全設定ダッシュボード ＆ 記憶帳レンダラー */
+    /* 完全設定ダッシュボード ＆ 記憶帳レンダラー */
     function renderMemoriesAndSettingsUI() {
       const pkg = gPackageData;
       if (!pkg) return;
@@ -2103,7 +2133,6 @@
         dictItemsContainer.appendChild(row);
       });
 
-      // ★ スマホ本体のapp.jsと完全に一致する全パラメータ網羅ダッシュボード
       const s = pkg.settings || {};
       const gc = s.glassesCoords || {};
       const ec = s.eyelidCoords || {};
@@ -2116,7 +2145,7 @@
             <div class="param-item"><span class="param-label">アクティブ相棒</span><span class="param-value">${meta.icon} ${meta.title}</span></div>
             <div class="param-item"><span class="param-label">飼い主の呼び方</span><span class="param-value">${meta.ownerCall}</span></div>
             <div class="param-item"><span class="param-label">エクスポート日時</span><span class="param-value">${pkg.exportedAt || '不明'}</span></div>
-            <div class="param-item"><span class="param-label">バックアップ版数</span><span class="param-value">${pkg.version || 'v1.6.3'}</span></div>
+            <div class="param-item"><span class="param-label">バックアップ版数</span><span class="param-value">${pkg.version || 'v1.7.3'}</span></div>
           </div>
         </div>
 
@@ -2178,7 +2207,7 @@
       renderMemoriesAndSettingsUI();
     };
 
-    /* ★ 記憶帳・音声辞書のみの単体書き出し処理 */
+    /* 記憶帳・音声辞書のみの単体書き出し処理 */
     function exportMemoriesAndDictionaryPackage() {
       if (!gPackageData) return;
 
