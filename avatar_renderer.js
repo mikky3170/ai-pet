@@ -1,4 +1,4 @@
-// [アバター描画＆アニメーションエンジン] 作業版 Rev.2
+// [アバター描画＆アニメーションエンジン] 作業版 Rev.3 - なでなで連続コンボ極楽スキンシップ演出・スタンプ動的生成実装
 /* ==========================================================================
    AIペット アバターレンダラー (avatar_renderer.js)
    - 【責務】ペットの外観描画、SVG動的変形、瞬き・まぶた制御、装飾調整
@@ -8,6 +8,7 @@
      - プラグイン委譲型まぶた幾何学変形（cur.applyEyelidTransform）
      - リアル装飾（メガネ・帽子）の位置・スケール・回転CSS適用
      - ポフ煙・電球・ハート・あくび・空中くるりん着地トリガー
+     - なでなで連続コンボ極楽スキンシップ演出（triggerComboEffect: 肉球・星・ハート）
      - クロちゃん・シロくん・みーちゅのマルチキャラクター完全対応
    ========================================================================== */
 
@@ -267,6 +268,7 @@ class CatAvatarRenderer {
     this.smokeEl.classList.add('is-poofing');
     setTimeout(() => { if (this.smokeEl) this.smokeEl.classList.remove('is-poofing'); }, 800);
   }
+
   triggerIdeaBulb() {
     const bulb = document.getElementById('idea-bulb');
     if (!bulb) return;
@@ -274,18 +276,56 @@ class CatAvatarRenderer {
     bulb.classList.add('active');
     setTimeout(() => { if (bulb) bulb.classList.remove('active'); }, 1800);
   }
+
   triggerTouchHeart() {
     if (!this.heartEl) return;
     this.heartEl.classList.remove('is-floating'); void this.heartEl.offsetWidth;
     this.heartEl.classList.add('is-floating');
     setTimeout(() => { if (this.heartEl) this.heartEl.classList.remove('is-floating'); }, 850);
   }
+
+  triggerComboEffect(comboCount = 1) {
+    if (!this.wrapper) return;
+    const cur = getCurChar();
+    const isShiro = (cur.id === 'shiro');
+
+    const icons = isShiro 
+      ? ['🪶', '✨', '🌰', '🦉💖']
+      : ['🐾', '✨', '💖', '😻💕'];
+
+    const chosenIcon = icons[Math.min(comboCount - 1, icons.length - 1)];
+
+    const spark = document.createElement('div');
+    spark.className = 'combo-floating-stamp';
+    spark.textContent = chosenIcon;
+
+    const randomOffsetX = (Math.random() - 0.5) * 120;
+    const randomOffsetY = (Math.random() - 0.5) * 40;
+    spark.style.setProperty('--offset-x', `${randomOffsetX}px`);
+    spark.style.setProperty('--offset-y', `${randomOffsetY}px`);
+    spark.style.left = `calc(50% + ${randomOffsetX}px)`;
+    spark.style.top = `calc(40% + ${randomOffsetY}px)`;
+
+    this.wrapper.appendChild(spark);
+    setTimeout(() => { spark.remove(); }, 850);
+
+    if (comboCount >= 4) {
+      this.triggerTouchHeart();
+      if (this.catStageBox) {
+        this.catStageBox.classList.remove('cat-stage-ecstasy'); void this.catStageBox.offsetWidth;
+        this.catStageBox.classList.add('cat-stage-ecstasy');
+        setTimeout(() => { if (this.catStageBox) this.catStageBox.classList.remove('cat-stage-ecstasy'); }, 600);
+      }
+    }
+  }
+
   triggerYawn() {
     if (!this.wrapper) return;
     this.wrapper.classList.remove('is-yawning'); void this.wrapper.offsetWidth;
     this.wrapper.classList.add('is-yawning');
     setTimeout(() => { if (this.wrapper) this.wrapper.classList.remove('is-yawning'); }, 1400);
   }
+
   triggerFlipLanding() {
     if (!this.catStageBox) return;
     this.catStageBox.classList.remove('cat-stage-flip'); void this.catStageBox.offsetWidth;
