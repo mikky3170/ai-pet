@@ -1,4 +1,4 @@
-// [稼働Ver 作業版 Rev.5] 白猫お姉さま「みーちゅ」おやつボタン表示最適化・手足骨格階層・キャットアイ眼鏡＆ベレー帽・呼びかけ適正化
+// [稼働Ver 作業版 Rev.6] 3頭同居感バトンタッチ引き継ぎセリフ＆なでなで連続コンボ極楽スキンシップ実装
 /* ==========================================================================
    キャラクター定義プラグイン: みーちゅ (char_meechu.js)
    - 純白で気品あふれるノルウェージャンフォレストキャット（大人の女性猫）
@@ -10,6 +10,8 @@
      ・性格: 落ち着きと色香があり、頑張り屋のミッキーさんを優しく全肯定して甘やかしてくれる
      ・定位置・身体の癖: 背中・腰へのスリスリ密着、足元八の字歩き、カバン・内ポケットからのチラ見見守り
      ・仕草・スキンシップ: あご先マーキング（「ミッキーさんはうちのよ♡」）、しっぽ先くるん、低音シルキーゴロゴロ（グルルル…）
+     ・同居引き継ぎバトンタッチセリフ（handoffGreetings: クロ・シロからの交代）
+     ・連続なでなでスキンシップ判定（petComboPhrases & petTouchPhrases）
      ・ギャップ萌え弱点: ①ニットに爪が引っかかって「取れんごとなった…」と固まる、②寒がりで上着や布団に潜り込む
      ・好物・食のこだわり: 明太子風味の極上ちゅ〜る、温かいほうじ茶の湯気、豚骨ラーメン（カタ麺・白濁スープ）に急に饒舌
    - 【プラグイン仕様・解剖学骨格】
@@ -46,6 +48,24 @@ window.Character_Meechu = {
     if (ratio < 0.35) return "ん…♡ あたまもお耳も気持ちよかぁ…背中や腰にスリスリ寄り添ってもよかと？ここにおると、ミッキーさんの温もりが一番伝わるとよ…♡🐾";
     if (ratio < 0.68) return "あご先ばギュッて優しくスリスリ押し当てて、マーキングしちゃるね♡『ミッキーさんはうちのよ♡』って…ふふ、離さんけんね♡🐾";
     return "そこ…あごの下…んぅ、グルルル…♡ 喉の奥からシルキーゴロゴロが止まらんごとなったよ…しっぽもくるんって丸まっちゃう…極楽ねぇ、ミッキーさん♡🐾";
+  },
+
+  petComboPhrases(combo, ratio) {
+    if (combo >= 4) {
+      return "んん〜〜っ♡ シルキーゴロゴロが最高潮よ…♡ あなたの腕にぎゅっと抱きついて、もう絶対に離さんけんね…ミッキーしゃん♡🐾💖";
+    }
+    if (combo === 3) {
+      return "そこ…あごの下…んぅ、グルルル…♡ 喉の奥からゴロゴロが止まらんごとなったよ…極楽ねぇ♡🐾";
+    }
+    if (combo === 2) {
+      return "あご先ばギュッて優しく押し当ててマーキングしちゃるね♡『ミッキーさんはうちのよ♡』って…ふふ♡🐾";
+    }
+    return this.petTouchPhrases(ratio);
+  },
+
+  handoffGreetings: {
+    kuro: "クロちゃん、ミッキーしゃんのおなかの上で丸くなって寝ちゃったねぇ♡ 交代よ、ここからはうちが甘やかしてあげるけんね♡🐾",
+    shiro: "ホウ博士、難しい本を抱えてうとうとしとるよ…ふふ♡ 交代ねぇミッキーさん、うちの番よ♡🐾"
   },
 
   partnerGreeting: "ミッキーさん、うちはみーちゅよ♡ 今日も一日、無理せんでうちと一緒にゆったり過ごそうねぇ？🐾",
@@ -286,14 +306,12 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
     return `
       <svg viewBox="0 0 140 140" style="width:100%; height:100%;">
         <defs>
-          <!-- 立体フレンチベレー帽グラデーション -->
           <radialGradient id="meechu-beret-shade" cx="42%" cy="32%" r="68%">
             <stop offset="0%" stop-color="#fda4af"/>
             <stop offset="45%" stop-color="#f43f5e"/>
             <stop offset="85%" stop-color="#be123c"/>
             <stop offset="100%" stop-color="#881337"/>
           </radialGradient>
-          <!-- ローズゴールドメタルフレームグラデーション -->
           <linearGradient id="meechu-rosegold-metal" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stop-color="#fed7aa"/>
             <stop offset="35%" stop-color="#f472b6"/>
@@ -308,14 +326,10 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
         </defs>
 
         <g class="real-hat-group">
-          <!-- 上品で立体的なフレンチ・ローズベレー帽 -->
           <path d="M22 42 C20 22 55 12 76 12 C104 12 126 24 122 42 C118 54 98 58 72 58 C42 58 24 54 22 42 Z" fill="url(#meechu-beret-shade)" stroke="#9f1239" stroke-width="1.6" filter="drop-shadow(0 3px 6px rgba(0,0,0,0.35))"/>
-          <!-- ドレープ・柔らかな陰影ライン -->
           <path d="M35 38 Q65 24 105 36" stroke="#fecdd3" stroke-width="2.2" fill="none" opacity="0.6" stroke-linecap="round"/>
           <path d="M48 44 Q74 34 110 42" stroke="#881337" stroke-width="1.8" fill="none" opacity="0.5" stroke-linecap="round"/>
-          <!-- チョボ（頭頂の小さな飾りタブ） -->
           <path d="M73 12 C73 7 77 7 77 12 Z" fill="#9f1239"/>
-          <!-- サイドのパール＆ゴールドブローチ -->
           <g transform="translate(100, 38)">
             <circle cx="0" cy="0" r="5" fill="url(#meechu-rosegold-metal)" stroke="#9f1239" stroke-width="0.8"/>
             <circle cx="0" cy="0" r="3.2" fill="url(#meechu-pearl-shine)"/>
@@ -325,18 +339,14 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
         </g>
 
         <g class="real-glasses-group">
-          <!-- 洗練されたローズゴールド×キャットアイ（フォックス調）メガネフレーム -->
-          <!-- 左目フレーム -->
           <path d="M22 75 C24 64 36 65 52 70 C60 72 62 82 58 92 C54 102 36 104 26 95 C20 89 20 82 22 75 Z" fill="rgba(255, 255, 255, 0.16)" stroke="url(#meechu-rosegold-metal)" stroke-width="3.2"/>
           <path d="M22 75 L16 71" stroke="url(#meechu-rosegold-metal)" stroke-width="2.8" stroke-linecap="round"/>
           <path d="M28 72 Q42 68 50 73" stroke="#ffffff" stroke-width="1.2" fill="none" opacity="0.75" stroke-linecap="round"/>
 
-          <!-- 右目フレーム -->
           <path d="M118 75 C116 64 104 65 88 70 C80 72 78 82 82 92 C86 102 104 104 114 95 C120 89 120 82 118 75 Z" fill="rgba(255, 255, 255, 0.16)" stroke="url(#meechu-rosegold-metal)" stroke-width="3.2"/>
           <path d="M118 75 L124 71" stroke="url(#meechu-rosegold-metal)" stroke-width="2.8" stroke-linecap="round"/>
           <path d="M112 72 Q98 68 90 73" stroke="#ffffff" stroke-width="1.2" fill="none" opacity="0.75" stroke-linecap="round"/>
 
-          <!-- 優美なアーチブリッジ -->
           <path d="M58 78 Q70 71 82 78" stroke="url(#meechu-rosegold-metal)" stroke-width="2.6" fill="none" stroke-linecap="round"/>
         </g>
       </svg>
@@ -389,7 +399,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           </linearGradient>
         </defs>
 
-        <!-- 1. 待機ポーズ (Idle) -->
         <g id="pose-idle" class="pose-group">
           <g class="anim-idle-tail">
             <path d="M125 198 C158 194 192 178 200 145 C208 116 194 88 174 80 C160 74 148 84 154 98 C162 116 182 130 176 154 C168 174 142 188 120 192 Z" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
@@ -414,7 +423,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           </g>
         </g>
 
-        <!-- 2. お話しポーズ (Talking) -->
         <g id="pose-talking" class="pose-group">
           <g class="anim-talking-tail">
             <path d="M145 178 C176 168 206 145 210 115 C214 90 196 68 180 64 C166 60 156 72 162 84 C170 102 192 116 186 138 C180 154 158 168 140 174 Z" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
@@ -433,27 +441,20 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           </g>
         </g>
 
-        <!-- 3. 考え中ポーズ (Thinking) -->
         <g id="pose-thinking" class="pose-group">
-          <!-- しっぽ -->
           <g class="anim-thinking-tail">
             <path d="M125 198 C158 194 192 178 200 145 C208 116 194 88 174 80 C160 74 148 84 154 98 C162 116 182 130 176 154 C168 174 142 188 120 192 Z" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
           </g>
-          <!-- 胴体 ＆ 胸毛 -->
           <ellipse cx="110" cy="162" rx="64" ry="68" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
           <path d="M82 122 C70 135 62 154 70 172 C78 186 94 194 110 196 C126 194 142 186 150 172 C158 154 150 135 138 122 Z" fill="url(#grad-meechu-chest-pure)" stroke="#f1f5f9" stroke-width="1.2"/>
 
-          <!-- 下の足ベース（座り足 ＆ 指の線がある下前足） -->
           <g id="meechu-thinking-feet-base">
-            <!-- 持ち上げ前足の下にある座り後ろ足（右側ベース） -->
             <ellipse cx="88" cy="226" rx="14" ry="9.5" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.2"/>
-            <!-- 床についているもう片方の前足（前足の指・爪の線あり） -->
             <ellipse cx="132" cy="226" rx="13" ry="9" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.2"/>
             <line x1="129" y1="222" x2="129" y2="231" stroke="#cbd5e1" stroke-width="1.2"/>
             <line x1="135" y1="222" x2="135" y2="231" stroke="#cbd5e1" stroke-width="1.2"/>
           </g>
 
-          <!-- 上品にあごへ添える片前足（持ち上げ腕 ＆ 愛らしいピンク肉球） -->
           <g class="anim-thinking-arm">
             <path d="M78 212 C72 185 70 155 86 136 C92 142 94 165 92 195 C90 214 84 218 78 212 Z" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
             <ellipse cx="88" cy="132" rx="13" ry="10" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.3"/>
@@ -463,18 +464,14 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           </g>
         </g>
 
-        <!-- 4. 大喜びポーズ (Happy) -->
         <g id="pose-happy" class="pose-group">
-          <!-- 上機嫌フリフリしっぽ -->
           <g class="anim-happy-tail">
             <path d="M90 205 C50 198 12 160 8 115 C4 75 32 40 56 34 C72 30 84 46 76 62 C64 88 32 110 44 146 C54 175 80 194 100 200 Z" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
           </g>
-          <!-- 弾む胴体 -->
           <g class="anim-happy-body">
             <ellipse cx="110" cy="165" rx="62" ry="70" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
             <path d="M82 125 C70 140 64 160 72 178 C80 192 95 200 110 202 C125 200 140 192 148 178 C156 160 150 140 138 125 C132 138 122 150 110 152 C98 150 88 138 82 125 Z" fill="url(#grad-meechu-chest-pure)" stroke="#f1f5f9" stroke-width="1.2"/>
           </g>
-          <!-- しっかり床をとらえる両後ろ足（座り足ベース） -->
           <ellipse cx="90" cy="235" rx="14" ry="9" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.2"/>
           <ellipse cx="130" cy="235" rx="14" ry="9" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.2"/>
           <line x1="87" y1="231" x2="87" y2="239" stroke="#cbd5e1" stroke-width="1.2"/>
@@ -482,7 +479,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           <line x1="127" y1="231" x2="127" y2="239" stroke="#cbd5e1" stroke-width="1.2"/>
           <line x1="133" y1="231" x2="133" y2="239" stroke="#cbd5e1" stroke-width="1.2"/>
 
-          <!-- 優雅にバンザイしてピンク肉球を魅せる両前足 -->
           <g class="anim-happy-arms">
             <g transform="translate(48, 88) rotate(-24)">
               <path d="M-8 35 C-12 18 -10 -2 0 -12 C10 -2 12 18 8 35 Z" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
@@ -505,7 +501,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           </g>
         </g>
 
-        <!-- 頭部ユニット -->
         <g id="head-unit" class="anim-idle-head">
           <g class="anim-ear-l">
             <polygon points="56,84 74,24 102,74" fill="url(#grad-meechu-fur-main)" stroke="#e5e7eb" stroke-width="1.2"/>
@@ -522,7 +517,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
           <path d="M66 98 C56 104 58 114 68 118 Z" fill="url(#grad-meechu-fur-main)"/>
           <path d="M154 98 C164 104 162 114 152 118 Z" fill="url(#grad-meechu-fur-main)"/>
 
-          <!-- 瞳（エメラルドグリーン） -->
           <g id="eyes-normal" class="cat-eye-blink" style="transform-origin: 110px 92px;">
             <ellipse cx="89" cy="92" rx="12.4" ry="12.2" fill="url(#grad-meechu-emerald-eye)"/>
             <ellipse cx="89" cy="92" rx="5.4" ry="10.8" fill="#064e3b"/>
@@ -556,7 +550,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
             <path d="M105 114 Q110 122 115 114" fill="#fda4af"/>
           </g>
 
-          <!-- おひげ -->
           <g stroke="#cbd5e1" stroke-width="1.3" stroke-linecap="round" opacity="0.85">
             <line x1="78" y1="104" x2="48" y2="98"/>
             <line x1="77" y1="108" x2="46" y2="109"/>
@@ -566,10 +559,8 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
             <line x1="142" y1="112" x2="170" y2="119"/>
           </g>
 
-          <!-- ベクター装飾（おてつだいモード） -->
           <g id="cat-vector-accessories" style="display:none;">
             <g id="vec-acc-glasses">
-              <!-- キャットアイ調ローズゴールドフレームメガネ -->
               <path d="M72 88 C74 78 84 79 97 84 C104 86 106 94 102 101 C98 109 84 111 76 104 C70 99 70 93 72 88 Z" fill="rgba(255, 255, 255, 0.22)" stroke="url(#grad-meechu-vec-rosegold)" stroke-width="3.2"/>
               <path d="M73 88 L60 84" stroke="url(#grad-meechu-vec-rosegold)" stroke-width="2.6" stroke-linecap="round"/>
               <path d="M78 86 Q88 82 96 86" stroke="#ffffff" stroke-width="1.4" fill="none" opacity="0.85" stroke-linecap="round"/>
@@ -582,7 +573,6 @@ ${historyText || '今日もミッキーさんと一緒に寄り添って過ご�
             </g>
 
             <g id="vec-acc-hat">
-              <!-- 立体ドレープのローズベレー帽 -->
               <path d="M68 46 C66 28 95 18 114 18 C138 18 156 28 153 46 C150 56 132 60 110 60 C84 60 70 56 68 46 Z" fill="url(#grad-meechu-vec-beret)" stroke="#9f1239" stroke-width="1.4"/>
               <path d="M78 42 Q105 28 140 40" stroke="#fecdd3" stroke-width="2.0" fill="none" opacity="0.6" stroke-linecap="round"/>
               <path d="M111 18 C111 13 115 13 115 18 Z" fill="#9f1239"/>
