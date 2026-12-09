@@ -1,10 +1,11 @@
-// [Gemini AI思考エンジン] 作業版 Rev.2
+// [Gemini AI思考エンジン] 作業版 Rev.3
 /* ==========================================================================
    AIペット Gemini AI思考エンジン (ai_thought.js)
    - 【責務】Gemini API連携、プロンプト動的構築、自発独り言生成、絵日記要約
    - AIThoughtEngine:
      - 固定モデル（gemini-3.5-flash-lite / gemini-flash-lite-latest）による2段階推論
-     - インカメラ対面・お顔認識プロンプト（だーれだ？、表情、服装判定）
+     - 気象予報連動・服装＆傘アドバイス文脈生成（_buildWeatherOutfitContext）
+     - インカメラ対面・お顔認識プロンプト（だーれだ？、表情、朝のラッキーカラーコーデ判定）
      - これなんだ？もの当てクイズプロンプト生成
      - 状況連動型自発独り言（generateSoliloquy）
      - アクションカード抽出（[MAP: ...], [NEWS: ...]）
@@ -98,10 +99,53 @@ class AIThoughtEngine {
     return contents;
   }
 
+  _buildWeatherOutfitContext(promptText) {
+    const curTemp = LocationProvider.temperature !== null ? LocationProvider.temperature : 15;
+    const maxT = LocationProvider.tempMax !== null ? LocationProvider.tempMax : curTemp;
+    const minT = LocationProvider.tempMin !== null ? LocationProvider.tempMin : curTemp;
+    const precip = LocationProvider.precipProb !== null ? LocationProvider.precipProb : 10;
+    const w = LocationProvider.weather || '快晴';
+    const tempDiff = maxT - minT;
+
+    let outfitGuideline = "";
+    if (maxT >= 25) {
+      outfitGuideline = "半袖シャツ1枚で涼しく快適に過ごせます。日差し対策や室内の冷房対策に薄手のストールやカーディガンがあると便利です。";
+    } else if (maxT >= 21) {
+      outfitGuideline = "長袖シャツやカットソー1枚、または薄手の羽織もの（カーディガン等）がちょうど良い気候です。";
+    } else if (maxT >= 16) {
+      outfitGuideline = "肌寒いので重ね着がおすすめです。カーディガン、パーカー、または薄手のジャケットを着ていくと快適です。";
+    } else if (maxT >= 12) {
+      outfitGuideline = "かなりヒンヤリします。セーターやトレンチコート、秋・春用の上着、しっかりしたジャケットが必須です。";
+    } else {
+      outfitGuideline = "真冬の寒さです。厚手の冬コートやダウン、マフラーや手袋などの防寒具をしっかり装備してください。";
+    }
+
+    let diffGuideline = "";
+    if (tempDiff >= 8) {
+      diffGuideline = `\n・【重要・寒暖差注意】: 最高気温（${maxT}℃）と最低気温（${minT}℃）の寒暖差が【${tempDiff}℃】と大きいため、「朝やお昼は過ごしやすくても、夜の帰り道は急激に冷えるから、脱ぎ着できる上着を羽織るか持って行ってね！」と必ず注意を促してください。`;
+    }
+
+    let umbrellaGuideline = "";
+    if (precip >= 50 || w === '雨' || w === '雪') {
+      umbrellaGuideline = `\n・【雨具・傘のアドバイス】: 降水確率は【${precip}%】（天気:${w}）です。「しっかりした長傘を持っていってね！足元も濡れにくい靴がおすすめ！」と具体的にアドバイスしてください。`;
+    } else if (precip >= 30) {
+      umbrellaGuideline = `\n・【雨具・傘のアドバイス】: 降水確率は【${precip}%】です。「雨がパラつく可能性があるので、念のためカバンに折りたたみ傘を入れておくと安心だよ！」と提案してください。`;
+    } else {
+      umbrellaGuideline = `\n・【雨具・傘のアドバイス】: 降水確率は【${precip}%】で雨の心配はほぼありません。「傘は持たなくて大丈夫だよ！」と伝えてください。`;
+    }
+
+    return `\n【最優先相談：本日の気象予報連動・服装＆傘アドバイス】
+・現在の気温: ${curTemp}℃、本日の最高気温: ${maxT}℃、最低気温: ${minT}℃、降水確率: ${precip}%、天気: ${w}
+・【基本服装基準】: ${outfitGuideline}${diffGuideline}${umbrellaGuideline}
+・回答ルール:
+  1. 飼い主さんに現在の気温・予想気温・天気を明るく伝えつつ、上記の基準に沿って「上着が必要か」「どんな羽織りものが良いか」「傘が必要か」を明確・具体的にアドバイスしてください。
+  2. キャラクター固有の温かい口調で、元気にお見送りする一言を添えてください。`;
+  }
+
   _buildFaceRecognitionContext(faces, userPrompt) {
     const isDareDa = /(?:だーれだ|だれだー|だれでしょう|誰でしょう|誰かわかる|だれかわかる|誰か当てて|だれか当てて)/.test(userPrompt);
     const isSmileOrHenkao = /(?:笑顔|にっこり|笑って|変顔|表情)/.test(userPrompt);
-    const isFashion = /(?:服|服装|格好|似合|ネクタイ|ファッション)/.test(userPrompt);
+    const isFashion = /(?:服|服装|格好|ネクタイ|ファッション).*(?:どう|似合|チェック|見て|いい感じ|いかが)/.test(userPrompt) || /(?:この|その|私.*)服.*(?:どう|似合)/.test(userPrompt);
 
     let specificGameInstruction = "";
     if (isDareDa) {
@@ -117,10 +161,13 @@ class AIThoughtEngine {
 ・笑顔なら「100点満点の最高のにっこり笑顔ニャ〜！✨」と褒めちぎり、変顔なら「あはは！すっごい面白いお顔ニャ！クロも負けないニャ〜！🐾」とノリノリで返してください。
 ・疲れて見えそうなら「ちょっとお目々が眠そうかニャ？今日もお疲れ様ニャ、よしよしだニャン♡」と温かく気遣ってください。`;
     } else if (isFashion) {
+      const curTemp = LocationProvider.temperature !== null ? LocationProvider.temperature : 15;
+      const w = LocationProvider.weather || '快晴';
       specificGameInstruction = `
-【最優先ゲーム演出：「ファッションチェック＆服装観察」】
-・カメラに写っているお洋服の色や柄、スタイル（メガネ、シャツ、上着など）を具体的に1点以上取り上げて褒めてください。
-・例：「鮮やかな青いシャツがとっても似合ってるニャ！清潔感バッチリニャン♪」`;
+【最優先ゲーム演出：「朝のコーデチェック ＆ 今日のラッキーカラー判定」】
+・カメラに写っている飼い主さんのお洋服の色（青、黒、白、グレー、ネイビー、赤、パステル等）やスタイル（シャツ、メガネ、上着など）をじっくり観察して具体的に1点以上触れてください。
+・ペット独自の占いとして、「今日のお洋服の〇〇色は、今日のラッキーカラーニャ！100点満点ニャ〜！✨」と最高に褒めちぎってください。
+・現在の気温（${curTemp}℃、天気:${w}）にも一言触れ、「風邪ひかないように気をつけて行ってらっしゃい！」と愛らしく送り出してください。`;
     }
 
     if (!Array.isArray(faces) || faces.length === 0) {
@@ -148,7 +195,7 @@ ${listText}
 ・もし特徴的な色や形があれば、その特徴にも触れて楽しそうに語ってください。`;
   }
 
-  async generateReply(promptText, rawLogs, characterPlugin, memories, photoBase64 = null, isFaceRecognition = false, isThingQuiz = false) {
+  async generateReply(promptText, rawLogs, characterPlugin, memories, photoBase64 = null, isFaceRecognition = false, isThingQuiz = false, isWeatherAdvice = false) {
     if (!this.apiKey) return { success: false, error: "NO_API_KEY" };
 
     this.isUserCancelled = false;
@@ -167,6 +214,7 @@ ${listText}
       const isShortPrompt = promptText.length <= 10 || /^(?:おはよう|こんにちは|こんばんは|うん|おやすみ|ねえ|クロちゃん|シロくん|ホウ博士|ありがと|わかった|なるほど)/.test(promptText.trim());
       const isResearchTopic = !!photoBase64 || /(?:映画|教えて|詳しく|どう思う|なんで|なぜ|昔|発明|研究|理由|説明|あらすじ|監督|見どころ|ゴジラ)/.test(promptText.trim());
       effectiveLen = isShortPrompt ? 'short' : (isResearchTopic ? 'long' : 'normal');
+      if (isWeatherAdvice) effectiveLen = 'normal';
     }
 
     const recentDiaries = isAssistant ? "" : StorageManager.getRecentDiariesSummary(3);
@@ -198,7 +246,9 @@ ${listText}
     const cur = getCurChar();
     const curFaces = StorageManager.loadFaceDirectory(cur.id);
 
-    if (isFaceRecognition) {
+    if (isWeatherAdvice) {
+      situationContext += this._buildWeatherOutfitContext(promptText);
+    } else if (isFaceRecognition) {
       situationContext += this._buildFaceRecognitionContext(curFaces, promptText);
     } else if (isThingQuiz) {
       situationContext += this._buildThingQuizContext();
@@ -225,8 +275,8 @@ ${listText}
       targetMaxTokens = 550;
       lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（長いモード）】\n・今回の返答セリフは、【3〜4文、合計120文字〜180文字程度】で詳しくたっぷり話してください。\n・理由、前世の発明の昔話、または詳しい解説や気持ちを込めて豊かに語ってください。`;
     } else {
-      targetMaxTokens = 260;
-      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（普通モード）】\n・今回の返答セリフは、【2〜3文、合計50文字〜90文字程度】で自然に答えてください。\n・長すぎず短すぎず、日常の自然な心地よい会話テンポを厳守してください。`;
+      targetMaxTokens = 280;
+      lengthInstruction = `\n\n【発話の長さ・文字数の絶対厳格制約（普通モード）】\n・今回の返答セリフは、【2〜3文、合計60文字〜100文字程度】で自然に答えてください。\n・長すぎず短すぎず、日常の自然な心地よい会話テンポを厳守してください。`;
     }
 
     const formatSafetyInstruction = `\n\n【出力形式と表記・自然な息継ぎの絶対ルール】
