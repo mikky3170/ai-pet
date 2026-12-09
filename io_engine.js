@@ -1,11 +1,11 @@
-// [五感・入出力デバイスエンジン] 作業版 Rev.3
+// [五感・入出力デバイスエンジン] 作業版 Rev.4
 /* ==========================================================================
    AIペット 入出力＆ハードウェアデバイスエンジン (io_engine.js)
-   - 【責務】音声合成・音声認識・インカメラ・GPS・天気・自然息継ぎテキスト整形
+   - 【責務】音声合成・音声認識・インカメラ・GPS・気象予報・自然息継ぎテキスト整形
    - TextFormatter: 画面表示用漢字仮名文 と VOICEVOX用ひらがな文の分離・正規化
    - AudioSpeechEngine: VOICEVOX再生、Web Speech APIマイク認識、効果音、Watchdog自動蘇生
    - CameraProvider: WebRTCインカメラ無音フレームキャプチャ、ハードウェア排他制御
-   - LocationProvider: オンデマンドGPS、会社/自宅拠点判定、移動速度、Open-Meteo天気
+   - LocationProvider: オンデマンドGPS、会社/自宅拠点判定、移動速度、気象予報（最高/最低気温・降水確率連動）
    ========================================================================== */
 
 /* ==========================================================================
@@ -15,7 +15,7 @@ const TextFormatter = {
   normalizeResponse(rawText) {
     if (!rawText) {
       const cur = getCurChar();
-      const ending = cur.id === 'shiro' ? 'ホ！' : 'ニャン🐾';
+      const ending = cur.id === 'shiro' ? 'ホ！' : (cur.id === 'meechu' ? 'よ♡' : 'ニャン🐾');
       return { display: `……${ending}`, speech: "……", game: null };
     }
 
@@ -144,7 +144,7 @@ const TextFormatter = {
   toHiraganaOnly(text) {
     if (!text) return "";
     let t = String(text).trim();
-    t = t.replace(/[🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰]/gu, '').replace(/[、。！？!?\s]/gu, '');
+    t = t.replace(/[🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰💋]/gu, '').replace(/[、。！？!?\s]/gu, '');
     t = t.replace(/[\u30a1-\u30f6]/g, m => String.fromCharCode(m.charCodeAt(0) - 0x60));
     return t;
   }
@@ -893,7 +893,7 @@ class AudioSpeechEngine {
   _isSelfEcho(text) {
     if (!text) return true;
     const cleanInput = text.trim();
-    const normalizedInput = cleanInput.replace(/[\s、。！？ニャンニャホ🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰]/gu, '');
+    const normalizedInput = cleanInput.replace(/[\s、。！？ニャンニャホ🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰💋]/gu, '');
     
     if (normalizedInput.length < 1) return true;
     if (/^(?:おまかせニャ|あそぶニャ|バッチリニャ|はーい|ちょい待ちニャ|すすめるニャ|フン|計算中ホ|任せるが良いホ|ホウ|バッチリホ|うむ)/.test(cleanInput)) return true;
@@ -904,7 +904,7 @@ class AudioSpeechEngine {
 
     for (const spoken of this.recentSpokenTexts) {
       if (!spoken) continue;
-      const normalizedSpoken = spoken.replace(/[\s、。！？ニャンニャホ🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰]/gu, '');
+      const normalizedSpoken = spoken.replace(/[\s、。！？ニャンニャホ🐾🐱✨❤️💖🎀🎵🐟💡🦉🌰💋]/gu, '');
 
       if (normalizedSpoken === normalizedInput) return true;
 
@@ -933,7 +933,7 @@ class AudioSpeechEngine {
     let clean = TextFormatter.formatSpeechText(text || '');
     clean = clean.replace(/https?:\/\/[^\s]+/gi, '');
     clean = this._convertAllNumbersToKana(clean);
-    clean = clean.replace(/<[^>]*>/g, '').replace(/[*#_~`🐾🐱✨❤️💖🎀🧠⚡🩺💭🎵🍜🥟📍📰🗺️⭐💥📒📖🌐🔷🔴🌤️🛍️💡🐟📷🏠🔮🦉🌰]/gu, '').trim();
+    clean = clean.replace(/<[^>]*>/g, '').replace(/[*#_~`🐾🐱✨❤️💖🎀🧠⚡🩺💭🎵🍜🥟📍📰🗺️⭐💥📒📖🌐🔷🔴🌤️🛍️💡🐟📷🏠🔮🦉🌰💋]/gu, '').trim();
 
     const dispClean = displayTextOverride ? TextFormatter.formatDisplayText(displayTextOverride) : TextFormatter.formatDisplayText(text || '');
     if (dispClean) this.recentSpokenTexts.unshift(dispClean);
@@ -1244,7 +1244,7 @@ class AudioSpeechEngine {
 window.AudioSpeechEngine = AudioSpeechEngine;
 
 /* ==========================================================================
-   MODULE 2: オンデマンドGPS ＆ 自宅・会社・移動中速度センサー
+   MODULE 2: オンデマンドGPS ＆ 自宅・会社・移動中速度・気象予報センサー
    ========================================================================== */
 const LocationProvider = {
   lat: null, lon: null,
@@ -1252,7 +1252,8 @@ const LocationProvider = {
   workLat: null, workLon: null,
   cityArea: "東村山市", detailedAddress: "東京都東村山市本町付近",
   townLevelArea: "東村山市本町付近", cleanCityOnly: "東村山市", detailedTownArea: "東村山市本町付近",
-  nearbySpots: [], weather: "快晴", temperature: "10",
+  nearbySpots: [], weather: "快晴", temperature: 10,
+  tempMax: 15, tempMin: 7, precipProb: 10, weatherForecast: "最高15℃ / 最低7℃ / 降水確率10%",
   isAtHome: true,
   isAtWork: false,
   isMovingFast: false,
@@ -1315,7 +1316,7 @@ const LocationProvider = {
           await this._fetchWeather(this.lat, this.lon);
 
           const locType = this.isAtHome ? '🏠 お家' : (this.isAtWork ? '🏢 会社' : (this.isMovingFast ? '🚆 移動中' : '🐾 お外'));
-          Logger.log(`[GPS] 📍 測位完了: ${this.detailedTownArea} (${locType}, 速度:${this.speedKmh.toFixed(1)}km/h)`, "info");
+          Logger.log(`[GPS] 📍 測位完了: ${this.detailedTownArea} (${locType}, 速度:${this.speedKmh.toFixed(1)}km/h, 天気:${this.weather} ${this.temperature}℃ 予報:[${this.weatherForecast}])`, "info");
 
           if (typeof AppCore !== 'undefined' && AppCore.updateTopHeaderClockWeatherUI) {
             AppCore.updateTopHeaderClockWeatherUI();
@@ -1393,17 +1394,40 @@ const LocationProvider = {
 
   async _fetchWeather(lat, lon) {
     try {
-      const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true`);
+      const endpoint = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`;
+      const res = await fetch(endpoint);
       if (res.ok) {
         const data = await res.json();
         if (data.current_weather) {
           this.temperature = Math.round(data.current_weather.temperature);
           const c = data.current_weather.weathercode || 0;
           this.weather = (c <= 1) ? "快晴" : (c <= 3 ? "くもり" : (c >= 71 ? "雪" : "雨"));
-          Logger.log(`[Weather] 🌤️ 天気取得: ${this.weather} (${this.temperature}℃)`, "info");
+        }
+
+        if (data.daily) {
+          const maxArr = data.daily.temperature_2m_max || [];
+          const minArr = data.daily.temperature_2m_min || [];
+          const popArr = data.daily.precipitation_probability_max || [];
+
+          if (maxArr.length > 0 && maxArr[0] !== null) this.tempMax = Math.round(maxArr[0]);
+          else this.tempMax = this.temperature;
+
+          if (minArr.length > 0 && minArr[0] !== null) this.tempMin = Math.round(minArr[0]);
+          else this.tempMin = this.temperature;
+
+          if (popArr.length > 0 && popArr[0] !== null) this.precipProb = Math.round(popArr[0]);
+          else this.precipProb = (this.weather === '雨') ? 80 : 10;
+
+          this.weatherForecast = `最高${this.tempMax}℃ / 最低${this.tempMin}℃ / 降水確率${this.precipProb}%`;
+          Logger.log(`[Weather] 🌤️ 天気＆予報取得成功: ${this.weather} (現在:${this.temperature}℃, 予報:${this.weatherForecast})`, "info");
         }
       }
-    } catch(e) {}
+    } catch(e) {
+      if (this.tempMax === null) this.tempMax = this.temperature || 15;
+      if (this.tempMin === null) this.tempMin = this.temperature || 7;
+      if (this.precipProb === null) this.precipProb = 10;
+      this.weatherForecast = `最高${this.tempMax}℃ / 最低${this.tempMin}℃ / 降水確率${this.precipProb}%`;
+    }
   },
 
   async _reverseGeocode(lat, lon) {
