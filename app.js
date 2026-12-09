@@ -1,4 +1,5 @@
-// [稼働Ver 作業版 Rev.51] 特定ゴミ写真消去ロジック完全撤退・みーちゅ自然な博多美人調声＆呼びかけ適正化司令塔
+
+// [稼働Ver 作業版 Rev.52] マナーモード絵日記朗読時安心トースト案内追加・特定ゴミ写真消去ロジック完全撤退・みーちゅ自然な博多美人調声＆呼びかけ適正化司令塔
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【純化設計】
@@ -1290,7 +1291,7 @@ const AppCore = {
                 ow = maxOrig;
               } else {
                 ow = Math.round((ow * maxOrig) / oh);
-                oh = maxOrig;
+                ow = maxOrig;
               }
             }
             origCanvas.width = ow;
@@ -1977,6 +1978,16 @@ const AppCore = {
           this.state.isDiaryReading = false;
           this._updateDiaryReadBtnUI(false);
         } else {
+          const cur = getCurChar();
+          if (this.audio.isMuted) {
+            const muteToast = cur.id === 'shiro'
+              ? "🔇 マナーモード中のため字幕のみ進むホ！"
+              : (cur.id === 'meechu'
+                  ? "🔇 マナーモード中のため字幕のみ進むよ♡"
+                  : "🔇 マナーモード中のため字幕のみ進むニャ♪");
+            Toast.show(muteToast, "info", 2500);
+          }
+
           this.state.isDiaryReading = true;
           this._updateDiaryReadBtnUI(true);
           this.audio.readDiarySeamless(latestText, null, null, () => {
@@ -2049,6 +2060,7 @@ const AppCore = {
     const isShiro = (cur.id === 'shiro');
     const isMeechu = (cur.id === 'meechu');
     const iconChar = isShiro ? '🦉' : (isMeechu ? '💋' : '🐾');
+    const iconBadge = iconChar;
     const endingChar = isShiro ? 'ホ！' : (isMeechu ? 'よ♡' : 'ニャ！');
 
     if (pageIndicator) pageIndicator.textContent = `${curIdx + 1} / ${dateKeys.length} 日目`;
