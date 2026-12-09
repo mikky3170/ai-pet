@@ -1,5 +1,4 @@
-
-// [稼働Ver 作業版 Rev.53] 気象予報連動・朝の服装＆傘アドバイス（カメラなし）と服装チェック（カメラ起動）完全聞き分け・ラッキーカラーコーデ判定実装司令塔
+// [稼働Ver 作業版 Rev.54] 3頭同居感バトンタッチ引き継ぎセリフ＆なでなで連続コンボ極楽スキンシップ完全実装司令塔
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【純化設計】
@@ -11,6 +10,8 @@
      - アプリ状態遷移・ライフサイクル管理
      - ユーザー入力・音声・カメラ・対面認識・気象服装アドバイス・ゲームディスパッチ
      - おやつ・スキンシップ・挨拶・台詞のキャラクタープラグイン委譲（ポリモーフィズム）
+     - パートナー交代引き継ぎバトンタッチセリフ（同居感演出）
+     - 連続なでなでコンボ判定＆極楽演出トリガー
      - 絵日記アルバムスタジオ、お顔帳登録、タイマー、設定モーダル
      - クロちゃん・シロくん・みーちゅの3大キャラクター完全連動
    ========================================================================== */
@@ -33,7 +34,9 @@ const AppCore = {
     chatResizeObserver: null,
     activeFaceRelation: 'family',
     currentFaceRegPhoto: null,
-    studioActiveTab: 'diary'
+    studioActiveTab: 'diary',
+    strokeCombo: 0,
+    lastStrokeTime: 0
   },
 
   audio: null,
@@ -139,6 +142,9 @@ const AppCore = {
 
   switchActiveCharacter(charId) {
     if (charId !== 'kuro' && charId !== 'shiro' && charId !== 'meechu') return;
+    const prevChar = getCurChar();
+    const prevCharId = prevChar ? prevChar.id : null;
+
     localStorage.setItem('kuro_active_character', charId);
     const cur = getCurChar();
 
@@ -169,11 +175,16 @@ const AppCore = {
     this._syncEyelidInputsToActiveChar();
     this._updateMuteUI();
 
-    const welcomeMsg = cur.partnerGreeting || (charId === 'shiro'
-      ? "フン、ボクの出番ホな！よろしく頼むホ、助手！🦉"
-      : (charId === 'meechu'
-          ? "ミッキーさん、うちはみーちゅよ♡ 今日もよろしくねぇ🐾"
-          : "おやびん、わたしはクロだニャン♪ 今日もよろしくニャ！🐾"));
+    let welcomeMsg = "";
+    if (prevCharId && cur.handoffGreetings && cur.handoffGreetings[prevCharId]) {
+      welcomeMsg = cur.handoffGreetings[prevCharId];
+    } else {
+      welcomeMsg = cur.partnerGreeting || (charId === 'shiro'
+        ? "フン、ボクの出番ホな！よろしく頼むホ、助手！🦉"
+        : (charId === 'meechu'
+            ? "ミッキーさん、うちはみーちゅよ♡ 今日もよろしくねぇ🐾"
+            : "おやびん、わたしはクロだニャン♪ 今日もよろしくニャ！🐾"));
+    }
 
     this.audio.speak(welcomeMsg, null, () => this.renderBubble('model', welcomeMsg), null, null, welcomeMsg);
     const switchToast = charId === 'shiro'
@@ -3025,17 +3036,43 @@ const AppCore = {
       this.resetActivityTimer();
       this.audio.unlockMasterAudio();
 
+      const now = Date.now();
+      if (now - this.state.lastStrokeTime < 2200) {
+        this.state.strokeCombo++;
+      } else {
+        this.state.strokeCombo = 1;
+      }
+      this.state.lastStrokeTime = now;
+      const combo = this.state.strokeCombo;
+
       const wrap = document.getElementById('avatar-wrapper');
       const rect = wrap.getBoundingClientRect();
       const clickYRatio = (e.clientY - rect.top) / rect.height;
       const cur = getCurChar();
 
-      const partMsg = cur.petTouchPhrases ? cur.petTouchPhrases(clickYRatio) : (clickYRatio < 0.35 ? "お耳ピクピク！くすぐったくて気持ちいいニャン♪お膝に乗るニャ！🐾" : "あたまナデナデ大好きニャ〜おやびんのおなかの上に乗っちゃうニャ〜♡🐾");
+      let partMsg = "";
+      if (typeof cur.petComboPhrases === 'function') {
+        partMsg = cur.petComboPhrases(combo, clickYRatio);
+      } else if (typeof cur.petTouchPhrases === 'function') {
+        partMsg = cur.petTouchPhrases(clickYRatio);
+      } else {
+        partMsg = clickYRatio < 0.35 ? "お耳ピクピク！くすぐったくて気持ちいいニャン♪お膝に乗るニャ！🐾" : "あたまナデナデ大好きニャ〜おやびんのおなかの上に乗っちゃうニャ〜♡🐾";
+      }
 
-      this.audio.playEffect('purr');
-      if (this.avatar) { this.avatar.triggerTouchHeart(); this.avatar.setEmotion('happy'); }
-      Toast.show(partMsg, "success", 2200);
-      setTimeout(() => { if (!this.audio.isSpeaking && this.avatar && this.state.isRunning) this.avatar.setEmotion('idle'); }, 1500);
+      if (combo >= 4) {
+        this.audio.playEffect('bell');
+      } else {
+        this.audio.playEffect('purr');
+      }
+
+      if (this.avatar) {
+        this.avatar.triggerComboEffect(combo);
+        this.avatar.setEmotion('happy');
+      }
+
+      const comboBadge = combo >= 2 ? `【${combo}連続なでなで💖】 ` : "";
+      Toast.show(comboBadge + partMsg, "success", 2200);
+      setTimeout(() => { if (!this.audio.isSpeaking && this.avatar && this.state.isRunning) this.avatar.setEmotion('idle'); }, 1600);
     });
 
     document.getElementById('test-voice-btn')?.addEventListener('click', () => {
