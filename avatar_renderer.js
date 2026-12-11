@@ -1,4 +1,4 @@
-// [アバター描画＆アニメーションエンジン] 作業版 Rev.3 - なでなで連続コンボ極楽スキンシップ演出・スタンプ動的生成実装
+// [アバター描画＆アニメーションエンジン] 作業版 Rev.5 - 指先座標連動厳格サニタイズ＆セリフ被り防止上品極楽スキンシップエフェクト実装
 /* ==========================================================================
    AIペット アバターレンダラー (avatar_renderer.js)
    - 【責務】ペットの外観描画、SVG動的変形、瞬き・まぶた制御、装飾調整
@@ -8,7 +8,7 @@
      - プラグイン委譲型まぶた幾何学変形（cur.applyEyelidTransform）
      - リアル装飾（メガネ・帽子）の位置・スケール・回転CSS適用
      - ポフ煙・電球・ハート・あくび・空中くるりん着地トリガー
-     - なでなで連続コンボ極楽スキンシップ演出（triggerComboEffect: 肉球・星・ハート）
+     - なでなで連続コンボ極楽スキンシップ演出（指先座標連動・NaN完全排除・セリフ被り完全防止設計）
      - クロちゃん・シロくん・みーちゅのマルチキャラクター完全対応
    ========================================================================== */
 
@@ -138,7 +138,6 @@ class CatAvatarRenderer {
     });
   }
 
-  /* ★ まぶた変形計算：キャラクタープラグインへ完全委譲（ポリモーフィズム化） */
   applyEyelidTransforms() {
     const cur = getCurChar();
     const c = this.eyelidCoords || cur.defaultEyelidCoords || { y: 172, x: 0, gap: 28, size: 16, rotate: 0 };
@@ -284,27 +283,39 @@ class CatAvatarRenderer {
     setTimeout(() => { if (this.heartEl) this.heartEl.classList.remove('is-floating'); }, 850);
   }
 
-  triggerComboEffect(comboCount = 1) {
+  triggerComboEffect(comboCount = 1, clickX = null, clickY = null) {
     if (!this.wrapper) return;
     const cur = getCurChar();
     const isShiro = (cur.id === 'shiro');
 
     const icons = isShiro 
-      ? ['🪶', '✨', '🌰', '🦉💖']
-      : ['🐾', '✨', '💖', '😻💕'];
+      ? ['🪶', '✨', '🌰', '🦉✨']
+      : ['🐾', '✨', '💖', '💖✨'];
 
     const chosenIcon = icons[Math.min(comboCount - 1, icons.length - 1)];
 
     const spark = document.createElement('div');
     spark.className = 'combo-floating-stamp';
+    if (comboCount >= 4) {
+      spark.classList.add('is-combo-max');
+    }
     spark.textContent = chosenIcon;
 
-    const randomOffsetX = (Math.random() - 0.5) * 120;
-    const randomOffsetY = (Math.random() - 0.5) * 40;
-    spark.style.setProperty('--offset-x', `${randomOffsetX}px`);
-    spark.style.setProperty('--offset-y', `${randomOffsetY}px`);
-    spark.style.left = `calc(50% + ${randomOffsetX}px)`;
-    spark.style.top = `calc(40% + ${randomOffsetY}px)`;
+    const isValidX = (clickX !== null && typeof clickX === 'number' && Number.isFinite(clickX));
+    const isValidY = (clickY !== null && typeof clickY === 'number' && Number.isFinite(clickY));
+
+    if (isValidX && isValidY) {
+      const wrapWidth = this.wrapper.clientWidth > 0 ? this.wrapper.clientWidth : 320;
+      const wrapHeight = this.wrapper.clientHeight > 0 ? this.wrapper.clientHeight : 310;
+      const clampedX = Math.max(30, Math.min(clickX, wrapWidth - 30));
+      const clampedY = Math.max(50, Math.min(clickY, wrapHeight - 30));
+      spark.style.left = `${clampedX}px`;
+      spark.style.top = `${clampedY}px`;
+    } else {
+      const randomOffsetX = (Math.random() - 0.5) * 80;
+      spark.style.left = `calc(50% + ${randomOffsetX}px)`;
+      spark.style.top = `48%`;
+    }
 
     this.wrapper.appendChild(spark);
     setTimeout(() => { spark.remove(); }, 850);
