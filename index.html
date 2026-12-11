@@ -1,4 +1,4 @@
-<!-- [稼働Ver 作業版 Rev.27] キャッシュバスティング同期更新(v1.7.8)・特定ゴミ写真消去ロジック撤退・パートナー選択UI構造適正化・静的同期ローダー完全保証 -->
+<!-- [稼働Ver 作業版 Rev.29] 写真ライフサイクル根本治療・ストレージ完全最適化ボタン配置・キャッシュバスティング(v1.8.0)同期完全版 -->
 <!DOCTYPE html>
 <html lang="ja" data-theme="normal">
 <head>
@@ -19,7 +19,7 @@
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 
   <!-- スタイルシート読み込み（キャッシュバスター強制更新） -->
-  <link rel="stylesheet" href="style.css?v=v1.7.8">
+  <link rel="stylesheet" href="style.css?v=v1.8.0">
 </head>
 <body>
 
@@ -30,39 +30,40 @@
   </div>
 
   <div id="pet-container">
-    <!-- 左列：情報 ＆ 会話エリア -->
-    <div class="app-col-left">
-      <div class="top-header">
-        <!-- 左端：日時・天気・現在地 -->
-        <div class="top-header-left">
-          <div class="header-weather-clock-box">
-            <div class="hwc-row-datetime">
-              <span id="clock-display-datetime">--/-- (-) --:--</span>
-            </div>
-            <div class="hwc-row-weatherloc">
-              <span class="hwc-weather-badge" id="clock-display-weather">☀️ --℃</span>
-              <span class="hwc-location-badge" id="clock-display-location">東村山市</span>
-            </div>
+    <!-- トップヘッダー（縦画面では最上部、横画面では右側上部に自動配置） -->
+    <header class="top-header" id="top-header">
+      <!-- 左端：日時・天気・現在地 -->
+      <div class="top-header-left">
+        <div class="header-weather-clock-box">
+          <div class="hwc-row-datetime">
+            <span id="clock-display-datetime">--/-- (-) --:--</span>
           </div>
-        </div>
-
-        <!-- 中央：状態がひと目でわかるステータスバッジ -->
-        <div id="status-badge-container">
-          <span id="status-text" class="status-hearing">👂 聴いてるニャ♪</span>
-        </div>
-
-        <!-- 右端：全画面ボタン ＆ 消音ボタン ＆ 日記帳ボタン -->
-        <div class="top-header-right">
-          <button type="button" class="btn-top-fullscreen" id="top-fullscreen-btn" title="全画面表示切替">
-            <span id="fullscreen-btn-icon">⛶</span>
-          </button>
-          <button type="button" class="btn-top-mute" id="top-mute-btn" title="マナーモード（消音）切替">
-            <span id="mute-btn-icon">🔊</span>
-          </button>
-          <button type="button" class="btn-top-diary" id="top-diary-btn" title="これまでの絵日記をアルバムで開くニャ！">📖 日記帳</button>
+          <div class="hwc-row-weatherloc">
+            <span class="hwc-weather-badge" id="clock-display-weather">☀️ --℃</span>
+            <span class="hwc-location-badge" id="clock-display-location">東村山市</span>
+          </div>
         </div>
       </div>
 
+      <!-- 中央：状態がひと目でわかるステータスバッジ -->
+      <div id="status-badge-container">
+        <span id="status-text" class="status-hearing">👂 聴いてるニャ♪</span>
+      </div>
+
+      <!-- 右端：全画面ボタン ＆ 消音ボタン ＆ 日記帳ボタン -->
+      <div class="top-header-right">
+        <button type="button" class="btn-top-fullscreen" id="top-fullscreen-btn" title="全画面表示切替">
+          <span id="fullscreen-btn-icon">⛶</span>
+        </button>
+        <button type="button" class="btn-top-mute" id="top-mute-btn" title="マナーモード（消音）切替">
+          <span id="mute-btn-icon">🔊</span>
+        </button>
+        <button type="button" class="btn-top-diary" id="top-diary-btn" title="これまでの絵日記をアルバムで開くニャ！">📖 日記帳</button>
+      </div>
+    </header>
+
+    <!-- 左列：会話タイムライン専用エリア（横画面では上端から下端まで広々展開） -->
+    <div class="app-col-left">
       <div id="chat-timeline"></div>
 
       <!-- 文字入力時に画面横幅いっぱいに超ワイド展開する入力トレイ -->
@@ -77,7 +78,7 @@
       </button>
     </div>
 
-    <!-- 右列：ペットステージ ＆ 操作バー -->
+    <!-- 右列：ペットステージ ＆ 下部操作バー（縦画面と同じ幅で完全に同期） -->
     <div class="app-col-right">
       <div class="pet-avatar-wrapper is-idling pose-idle-active is-char-kuro" id="avatar-wrapper" title="なでなでで喜ぶニャ！">
         <div class="cat-stage-rug"></div>
@@ -463,7 +464,7 @@
           <div>下の「📷 写真」ボタンを押すと、スマホのカメラで撮った写真やアルバムの写真をペットに見せられます！直近3日分の写真はLocalStorageで高速表示され、それ以前の写真はスマホ内IndexedDBへ自動退避されるため容量パンクの心配がありません。<br>
           ・<b>左右2分割アルバム</b>：写真がある日は、左にメイン写真、右側に今日撮ったスナップ写真（最大12枚）が並びます。<br>
           ・<b>写真がない日のスケッチ</b>：写真を撮らなかった日は、可愛い手描きスケッチイラストが飾られます！<br>
-          ・<b>写真の個別整理</b>：スナップ写真の右上の【✕】ボタンを押すと、不要な写真を1枚ずつ削除できます。</div>
+          ・<b>写真の個別整理</b>：スナップ写真の右上の【✕】ボタンを押すと、不要な写真を1枚ずつ完全に消去できます。</div>
 
           <div class="manual-sec-title">📖 絵日記の仕様と生活リズム</div>
           <div>
@@ -623,6 +624,11 @@
           <input type="file" id="file-input-merge-memories" accept=".json" style="display:none;">
         </div>
 
+        <!-- ★ 孤立ゴミ写真・残骸クリーンアップボタン -->
+        <button type="button" class="btn-deep-clean-storage" id="btn-deep-clean-storage" title="現在使われていない不要なゴミ写真残骸のみを安全に完全物理消去してスマホ容量を空ける">
+          <span>🧹</span><span>ストレージ安全最適化（ゴミ写真残骸を完全消去）</span>
+        </button>
+
         <div class="storage-monitor-box">
           <div class="storage-monitor-header">
             <span>📊 ストレージ使用量（直近ハイブリッド管理中）:</span>
@@ -769,15 +775,15 @@
     </div>
   </div>
 
-  <!-- スクリプト静的同期ローダー（依存順序厳格保証・キャッシュバスティング） -->
-  <script src="char_kuro.js?v=v1.7.8"></script>
-  <script src="char_shiro.js?v=v1.7.8"></script>
-  <script src="char_meechu.js?v=v1.7.8"></script>
-  <script src="version.js?v=v1.7.8"></script>
-  <script src="storage_engine.js?v=v1.7.8"></script>
-  <script src="io_engine.js?v=v1.7.8"></script>
-  <script src="avatar_renderer.js?v=v1.7.8"></script>
-  <script src="ai_thought.js?v=v1.7.8"></script>
-  <script src="app.js?v=v1.7.8"></script>
+  <!-- スクリプト静的同期ローダー（依存順序厳格保証・キャッシュバスティング v1.8.0） -->
+  <script src="char_kuro.js?v=v1.8.0"></script>
+  <script src="char_shiro.js?v=v1.8.0"></script>
+  <script src="char_meechu.js?v=v1.8.0"></script>
+  <script src="version.js?v=v1.8.0"></script>
+  <script src="storage_engine.js?v=v1.8.0"></script>
+  <script src="io_engine.js?v=v1.8.0"></script>
+  <script src="avatar_renderer.js?v=v1.8.0"></script>
+  <script src="ai_thought.js?v=v1.8.0"></script>
+  <script src="app.js?v=v1.8.0"></script>
 </body>
 </html>
