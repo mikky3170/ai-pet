@@ -1,11 +1,11 @@
-// [五感・入出力デバイスエンジン] 作業版 Rev.4
+// [五感・入出力デバイスエンジン] 作業版 Rev.7
 /* ==========================================================================
    AIペット 入出力＆ハードウェアデバイスエンジン (io_engine.js)
    - 【責務】音声合成・音声認識・インカメラ・GPS・気象予報・自然息継ぎテキスト整形
    - TextFormatter: 画面表示用漢字仮名文 と VOICEVOX用ひらがな文の分離・正規化
    - AudioSpeechEngine: VOICEVOX再生、Web Speech APIマイク認識、効果音、Watchdog自動蘇生
    - CameraProvider: WebRTCインカメラ無音フレームキャプチャ、ハードウェア排他制御
-   - LocationProvider: オンデマンドGPS、会社/自宅拠点判定、移動速度、気象予報（最高/最低気温・降水確率連動）
+   - LocationProvider: オンデマンドGPS、気象高精度予報、現在〜夜降水確率、天候推移動的堅牢パーサー
    ========================================================================== */
 
 /* ==========================================================================
@@ -1033,7 +1033,7 @@ class AudioSpeechEngine {
       setTimeout(() => {
         this.isSpeechProducing = false;
         this.lastSpeechEndTime = Date.now();
-        if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isActionButtonLocked && !AppCore.state.isThinking && !this.isExternalHardwareActive) {
+        if (typeof AppCore !== 'undefined' && AppCore.state && AppCore.state.isRunning && !this.isActionButtonLocked && !AppCore.state.isThinking && !AppCore.state.isExternalHardwareActive) {
           this.startListening();
         }
       }, dynamicCooldown);
@@ -1054,7 +1054,7 @@ class AudioSpeechEngine {
     Logger.log(`[Diary] 朗読モード開始`, "info");
 
     let readBody = (diaryContentOnly || '').replace(/^【[^】]+】\s*\n*/u, '').trim();
-    readBody = readBody.replace(/(?:【|\n|\s)*(?:🐾|🦉|💋\s*)?(?:クロ|クロちゃん|ホウ博士|シロ|みーちゅ)の(?:ひとこと|一言|ひ言|ひと言|メッセージ)[:：]?\s*[\s\S]*$/iu, '').trim();
+    readBody = readBody.replace(/(?:【|\n|\s)*(?:🐾|🦉|💋\s*)?(?:クロ|クロちゃん|ホウ博士|シロ|みーちゅ)の(?:ひとこと|一言|ひ言|ひ討|ひと言|メッセージ)[:：]?\s*[\s\S]*$/iu, '').trim();
 
     if (!readBody) readBody = diaryContentOnly || "";
 
@@ -1252,8 +1252,15 @@ const LocationProvider = {
   workLat: null, workLon: null,
   cityArea: "東村山市", detailedAddress: "東京都東村山市本町付近",
   townLevelArea: "東村山市本町付近", cleanCityOnly: "東村山市", detailedTownArea: "東村山市本町付近",
-  nearbySpots: [], weather: "快晴", temperature: 10,
-  tempMax: 15, tempMin: 7, precipProb: 10, weatherForecast: "最高15℃ / 最低7℃ / 降水確率10%",
+  nearbySpots: [],
+  weather: "くもり",
+  currentWeather: "くもり",
+  temperature: 10,
+  tempMax: 13,
+  tempMin: 6,
+  precipProb: 20,
+  weatherTransition: "終日くもり",
+  weatherForecast: "最高13℃ / 最低6℃ / 降水確率20% (終日くもり)",
   isAtHome: true,
   isAtWork: false,
   isMovingFast: false,
@@ -1392,41 +1399,203 @@ const LocationProvider = {
     }
   },
 
+  _codeToWeatherName(code) {
+    if (code === null || code === undefined || isNaN(code)) return "くもり";
+    const c = Number(code);
+    if (c === 0) return "快晴";
+    if (c === 1) return "晴れ";
+    if (c === 2) return "くもり";
+    if (c === 3) return "くもり";
+    if (c === 45 || c === 48) return "くもり";
+    if (c >= 71 && c <= 86) return "雪";
+    if (c >= 51 && c <= 67) return "雨";
+    if (c >= 80 && c <= 99) return "雨";
+    return "くもり";
+  },
+
+  _formatLocalYYYYMMDD(d) {
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  },
+
+  _findArrayByKeywords(obj, kw1, kw2 = null) {
+    if (!obj || typeof obj !== 'object') return [];
+    for (const key in obj) {
+      const lk = key.toLowerCase();
+      if (lk.includes(kw1) && (!kw2 || lk.includes(kw2))) {
+        if (Array.isArray(obj[key]) && obj[key].length > 0) return obj[key];
+      }
+    }
+    return [];
+  },
+
   async _fetchWeather(lat, lon) {
     try {
-      const endpoint = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto`;
+      const endpoint = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&daily=weathercode,temperature_2m_max,temperature_2m_min,precipitation_probability_max&hourly=weathercode,precipitation_probability,temperature_2m&timezone=auto`;
       const res = await fetch(endpoint);
       if (res.ok) {
         const data = await res.json();
+        const now = new Date();
+        const todayStr = this._formatLocalYYYYMMDD(now);
+        const currentHour = now.getHours();
+
+        let currentCode = null;
         if (data.current_weather) {
-          this.temperature = Math.round(data.current_weather.temperature);
-          const c = data.current_weather.weathercode || 0;
-          this.weather = (c <= 1) ? "快晴" : (c <= 3 ? "くもり" : (c >= 71 ? "雪" : "雨"));
+          if (data.current_weather.temperature !== undefined && data.current_weather.temperature !== null) {
+            this.temperature = Math.round(data.current_weather.temperature);
+          }
+          if (data.current_weather.weathercode !== undefined && data.current_weather.weathercode !== null) {
+            currentCode = data.current_weather.weathercode;
+          } else if (data.current_weather.weather_code !== undefined && data.current_weather.weather_code !== null) {
+            currentCode = data.current_weather.weather_code;
+          }
         }
 
-        if (data.daily) {
-          const maxArr = data.daily.temperature_2m_max || [];
-          const minArr = data.daily.temperature_2m_min || [];
-          const popArr = data.daily.precipitation_probability_max || [];
-
-          if (maxArr.length > 0 && maxArr[0] !== null) this.tempMax = Math.round(maxArr[0]);
-          else this.tempMax = this.temperature;
-
-          if (minArr.length > 0 && minArr[0] !== null) this.tempMin = Math.round(minArr[0]);
-          else this.tempMin = this.temperature;
-
-          if (popArr.length > 0 && popArr[0] !== null) this.precipProb = Math.round(popArr[0]);
-          else this.precipProb = (this.weather === '雨') ? 80 : 10;
-
-          this.weatherForecast = `最高${this.tempMax}℃ / 最低${this.tempMin}℃ / 降水確率${this.precipProb}%`;
-          Logger.log(`[Weather] 🌤️ 天気＆予報取得成功: ${this.weather} (現在:${this.temperature}℃, 予報:${this.weatherForecast})`, "info");
+        let targetDailyIdx = 0;
+        const dailyTimes = this._findArrayByKeywords(data.daily, 'time');
+        if (dailyTimes.length > 0) {
+          const foundIdx = dailyTimes.indexOf(todayStr);
+          if (foundIdx !== -1) targetDailyIdx = foundIdx;
         }
+
+        const maxArr = this._findArrayByKeywords(data.daily, 'max', 'temp');
+        const minArr = this._findArrayByKeywords(data.daily, 'min', 'temp');
+
+        let rawMax = (maxArr.length > targetDailyIdx && maxArr[targetDailyIdx] !== null && maxArr[targetDailyIdx] !== undefined)
+          ? maxArr[targetDailyIdx] : null;
+        let rawMin = (minArr.length > targetDailyIdx && minArr[targetDailyIdx] !== null && minArr[targetDailyIdx] !== undefined)
+          ? minArr[targetDailyIdx] : null;
+
+        const hourlyTimes = this._findArrayByKeywords(data.hourly, 'time');
+        const hourlyTemps = this._findArrayByKeywords(data.hourly, 'temp');
+        const hourlyPops = this._findArrayByKeywords(data.hourly, 'precip');
+        const hourlyCodes = this._findArrayByKeywords(data.hourly, 'code');
+
+        const todayTemps = [];
+        const futurePopsToday = [];
+        const dayWeatherCodes = [];
+        const nightWeatherCodes = [];
+
+        if (hourlyTimes.length > 0) {
+          for (let i = 0; i < hourlyTimes.length; i++) {
+            const tStr = hourlyTimes[i];
+            if (!tStr.startsWith(todayStr)) continue;
+
+            const hourPart = parseInt(tStr.split('T')[1] || "0", 10);
+
+            if (hourlyTemps.length > i && hourlyTemps[i] !== null && hourlyTemps[i] !== undefined) {
+              todayTemps.push(hourlyTemps[i]);
+            }
+
+            if (currentCode === null && hourPart === currentHour && hourlyCodes.length > i) {
+              currentCode = hourlyCodes[i];
+            }
+
+            if (hourPart >= currentHour) {
+              if (hourlyPops.length > i && hourlyPops[i] !== null && hourlyPops[i] !== undefined) {
+                futurePopsToday.push(Math.round(hourlyPops[i]));
+              }
+            }
+
+            if (hourlyCodes.length > i && hourlyCodes[i] !== null && hourlyCodes[i] !== undefined) {
+              if (hourPart >= 6 && hourPart < 18) {
+                dayWeatherCodes.push(hourlyCodes[i]);
+              } else {
+                nightWeatherCodes.push(hourlyCodes[i]);
+              }
+            }
+          }
+        }
+
+        if (rawMax === null && todayTemps.length > 0) {
+          rawMax = Math.max(...todayTemps);
+        }
+        if (rawMin === null && todayTemps.length > 0) {
+          rawMin = Math.min(...todayTemps);
+        }
+
+        if (rawMax !== null) {
+          this.tempMax = Math.round(rawMax);
+        } else {
+          this.tempMax = (this.temperature !== null) ? this.temperature + 3 : 13;
+        }
+
+        if (rawMin !== null) {
+          this.tempMin = Math.round(rawMin);
+        } else {
+          this.tempMin = (this.temperature !== null) ? Math.max(0, this.temperature - 4) : 6;
+        }
+
+        if (this.tempMax < this.tempMin) {
+          const swap = this.tempMax;
+          this.tempMax = this.tempMin;
+          this.tempMin = swap;
+        }
+
+        let remainingMaxPop = 0;
+        if (futurePopsToday.length > 0) {
+          remainingMaxPop = Math.max(...futurePopsToday);
+        } else {
+          const dailyPops = this._findArrayByKeywords(data.daily, 'precip');
+          if (dailyPops.length > targetDailyIdx && dailyPops[targetDailyIdx] !== null && dailyPops[targetDailyIdx] !== undefined) {
+            remainingMaxPop = Math.round(dailyPops[targetDailyIdx]);
+          } else {
+            remainingMaxPop = 20;
+          }
+        }
+
+        this.currentWeather = this._codeToWeatherName(currentCode !== null ? currentCode : 2);
+        this.weather = this.currentWeather;
+
+        const getMostFrequentCode = (arr) => {
+          if (!arr || arr.length === 0) return null;
+          const count = {};
+          arr.forEach(c => { count[c] = (count[c] || 0) + 1; });
+          let best = arr[0], maxC = 0;
+          for (const c in count) { if (count[c] > maxC) { maxC = count[c]; best = Number(c); } }
+          return best;
+        };
+
+        const dayRepCode = getMostFrequentCode(dayWeatherCodes);
+        const nightRepCode = getMostFrequentCode(nightWeatherCodes);
+
+        const dayName = (dayRepCode !== null) ? this._codeToWeatherName(dayRepCode) : this.currentWeather;
+        const nightName = (nightRepCode !== null) ? this._codeToWeatherName(nightRepCode) : this.currentWeather;
+
+        if (this.currentWeather.includes("晴") && remainingMaxPop > 40) {
+          const hasRainInFuture = hourlyTimes.some((tStr, idx) => {
+            if (!tStr.startsWith(todayStr)) return false;
+            const h = parseInt(tStr.split('T')[1] || "0", 10);
+            const c = (hourlyCodes.length > idx) ? hourlyCodes[idx] : 0;
+            return h >= currentHour && c >= 50;
+          });
+          if (!hasRainInFuture) {
+            remainingMaxPop = Math.min(30, remainingMaxPop);
+          }
+        }
+
+        this.precipProb = remainingMaxPop;
+
+        if (dayName === nightName) {
+          this.weatherTransition = (dayName === "快晴" || dayName === "晴れ") ? `終日${dayName}` : `終日${dayName}`;
+        } else {
+          this.weatherTransition = `${dayName}のち${nightName}`;
+        }
+
+        this.weatherForecast = `最高${this.tempMax}℃ / 最低${this.tempMin}℃ / 降水確率${this.precipProb}% (${this.weatherTransition})`;
+        Logger.log(`[Weather] 🌤️ 天気＆予報取得成功: ${this.weather} (現在:${this.temperature}℃, 予報:${this.weatherForecast})`, "info");
       }
     } catch(e) {
-      if (this.tempMax === null) this.tempMax = this.temperature || 15;
-      if (this.tempMin === null) this.tempMin = this.temperature || 7;
-      if (this.precipProb === null) this.precipProb = 10;
-      this.weatherForecast = `最高${this.tempMax}℃ / 最低${this.tempMin}℃ / 降水確率${this.precipProb}%`;
+      if (this.tempMax === null) this.tempMax = (this.temperature !== null) ? this.temperature + 3 : 13;
+      if (this.tempMin === null) this.tempMin = (this.temperature !== null) ? Math.max(0, this.temperature - 4) : 6;
+      if (this.precipProb === null) this.precipProb = 20;
+      if (!this.weatherTransition) this.weatherTransition = "終日くもり";
+      this.weather = this.weather || "くもり";
+      this.currentWeather = this.weather;
+      this.weatherForecast = `最高${this.tempMax}℃ / 最低${this.tempMin}℃ / 降水確率${this.precipProb}% (${this.weatherTransition})`;
+      Logger.log(`[Weather] ⚠️ 天気取得例外（安全フォールバック適用）: ${e.message}`, "warn");
     }
   },
 
