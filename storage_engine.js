@@ -1,10 +1,11 @@
-// [基盤データ管理エンジン] 作業版 Rev.2
+// [基盤データ管理エンジン] 作業版 Rev.3
 /* ==========================================================================
    AIペット データ＆ストレージエンジン (storage_engine.js)
-   - 【責務】時間・生活リズム、データ永続化、写真プール、会話ログ、IndexedDB自動退避
+   - 【責務】時間・生活リズム、データ永続化、写真プール、会話ログ、IndexedDB二重物理削除
    - TimeProvider: 朝4:00生活日切り替え・夜20:00案内・リアルタイム日時生成
-   - LocalArchiveDB: スマホ内巨大IndexedDB自動退避（写真: 4日以前 / 会話: 15日以前）
-   - StorageManager: 写真プール1元管理、絵日記、お顔名簿、完全バックアップ＆復元
+   - LocalArchiveDB: スマホ内IndexedDB自動退避・完全物理削除・孤立ゴミデータ安全パージ
+   - StorageManager: 写真プール1元管理、二重同期削除（LocalStorage + IndexedDB）、
+     絵日記、お顔名簿、完全バックアップ＆復元
    - 【マルチキャラクター対応】クロちゃん・シロくん・みーちゅ完全分離・安全隔離
    ========================================================================== */
 
@@ -126,7 +127,7 @@ const LocalArchiveDB = {
     });
   },
 
-  /* --- 写真プール退避（直近3日ハイブリッド） --- */
+  /* --- 写真プール退避 ＆ 物理削除 --- */
   async archiveDailyPhotos(dateKey, photos, charId = 'kuro') {
     if (!dateKey || !Array.isArray(photos) || photos.length === 0) return false;
     const db = await this.open();
@@ -169,6 +170,55 @@ const LocalArchiveDB = {
     });
   },
 
+  async removeArchivedPhoto(dateKey, photoIndex, charId = 'kuro') {
+    const db = await this.open();
+    if (!db) return false;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_PHOTOS, 'readwrite');
+        const store = tx.objectStore(this.STORE_PHOTOS);
+        const req = store.get(`${charId}_${dateKey}`);
+        req.onsuccess = () => {
+          const record = req.result;
+          if (record && Array.isArray(record.photos)) {
+            if (photoIndex >= 0 && photoIndex < record.photos.length) {
+              record.photos.splice(photoIndex, 1);
+              if (record.photos.length === 0) {
+                store.delete(`${charId}_${dateKey}`);
+              } else {
+                store.put(record);
+              }
+              tx.oncomplete = () => resolve(true);
+              return;
+            }
+          }
+          resolve(false);
+        };
+        req.onerror = () => resolve(false);
+      } catch(e) {
+        resolve(false);
+      }
+    });
+  },
+
+  async deleteArchivedPhotoRecord(dateKey, charId = 'kuro') {
+    const db = await this.open();
+    if (!db) return false;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_PHOTOS, 'readwrite');
+        const store = tx.objectStore(this.STORE_PHOTOS);
+        store.delete(`${charId}_${dateKey}`);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch(e) {
+        resolve(false);
+      }
+    });
+  },
+
   async getAllArchivedDailyPhotos(charId = 'kuro') {
     const db = await this.open();
     if (!db) return {};
@@ -192,6 +242,37 @@ const LocalArchiveDB = {
         req.onerror = () => resolve({});
       } catch(e) {
         resolve({});
+      }
+    });
+  },
+
+  /* --- 孤立ゴミ写真の完全物理パージ（ホワイトリスト保護） --- */
+  async purgeOrphanPhotos(validDateKeysMap) {
+    const db = await this.open();
+    if (!db) return 0;
+
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(this.STORE_PHOTOS, 'readwrite');
+        const store = tx.objectStore(this.STORE_PHOTOS);
+        const req = store.getAll();
+        let purgedCount = 0;
+
+        req.onsuccess = () => {
+          const results = req.result || [];
+          results.forEach(record => {
+            if (!record || !record.charId || !record.rawDateKey) return;
+            const validSet = validDateKeysMap[record.charId];
+            if (!validSet || !validSet.has(record.rawDateKey)) {
+              store.delete(record.dateKey);
+              purgedCount++;
+            }
+          });
+          tx.oncomplete = () => resolve(purgedCount);
+        };
+        req.onerror = () => resolve(0);
+      } catch(e) {
+        resolve(0);
       }
     });
   },
@@ -914,16 +995,48 @@ const StorageManager = {
     } catch(e) {}
   },
 
-  removePhotoFromDailyPool(lifeDateKey, photoIndex, charId = null) {
+  /* ★ 完全物理削除（LocalStorage + IndexedDBの二重同期消去） */
+  async removePhotoFromDailyPool(lifeDateKey, photoIndex, charId = null) {
+    const curId = charId || getCurChar().id;
+    const key = this._getDailyPhotosKey(curId, lifeDateKey);
+    let removed = false;
+
+    try {
+      let pool = JSON.parse(localStorage.getItem(key) || '[]');
+      if (photoIndex >= 0 && photoIndex < pool.length) {
+        pool.splice(photoIndex, 1);
+        if (pool.length === 0) {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, JSON.stringify(pool));
+        }
+        removed = true;
+      }
+    } catch(e) {}
+
+    try {
+      await LocalArchiveDB.removeArchivedPhoto(lifeDateKey, photoIndex, curId);
+      removed = true;
+    } catch(e) {}
+
+    Logger.log(`[Storage] 🗑️ 写真を完全物理削除 (${curId} / ${lifeDateKey} / インデックス:${photoIndex})`, "info");
+    return removed;
+  },
+
+  /* ★ 写真プールの順番入れ替え（先頭メイン写真変更） */
+  reorderDailyPhotoPool(lifeDateKey, fromIndex, toIndex = 0, charId = null) {
     const curId = charId || getCurChar().id;
     const key = this._getDailyPhotosKey(curId, lifeDateKey);
     try {
       let pool = JSON.parse(localStorage.getItem(key) || '[]');
-      if (photoIndex < 0 || photoIndex >= pool.length) return false;
-      pool.splice(photoIndex, 1);
-      localStorage.setItem(key, JSON.stringify(pool));
-      return true;
-    } catch(e) { return false; }
+      if (fromIndex >= 0 && fromIndex < pool.length) {
+        const item = pool.splice(fromIndex, 1)[0];
+        pool.splice(toIndex, 0, item);
+        localStorage.setItem(key, JSON.stringify(pool));
+        return true;
+      }
+    } catch(e) {}
+    return false;
   },
 
   getDailyPhotoPool(lifeDateKey, charId = null) {
@@ -945,6 +1058,31 @@ const StorageManager = {
       return archived;
     }
     return [];
+  },
+
+  /* ★ 不要ゴミ残骸の完全クリーンアップ（現存絵日記・最新プールをホワイトリスト保護） */
+  async purgeOrphanPhotosSafely() {
+    const characters = ['kuro', 'shiro', 'meechu'];
+    const validDateKeysMap = { kuro: new Set(), shiro: new Set(), meechu: new Set() };
+
+    characters.forEach(cId => {
+      const diaries = this.loadAllDiaries(cId);
+      diaries.forEach(d => {
+        if (d && d.dateKey) validDateKeysMap[cId].add(d.dateKey);
+      });
+      const allK = Object.keys(localStorage);
+      allK.forEach(k => {
+        const prefix = cId === 'kuro' ? 'kuro_daily_photos_' : `kuro_daily_photos_${cId}_`;
+        if (k.startsWith(prefix)) {
+          const dKey = k.replace(prefix, '');
+          if (/^\d{4}-\d{2}-\d{2}$/.test(dKey)) validDateKeysMap[cId].add(dKey);
+        }
+      });
+    });
+
+    const purgedCount = await LocalArchiveDB.purgeOrphanPhotos(validDateKeysMap);
+    Logger.log(`[Storage] 🧹 孤立したゴミ写真データ（${purgedCount}日分）を安全に物理完全消去しました`, "success");
+    return purgedCount;
   },
 
   loadMemories(defaultMemories, charId = null) {
@@ -1154,7 +1292,7 @@ const StorageManager = {
       }
     } catch(e) {}
 
-    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.6.5";
+    const curVer = (typeof VersionManager !== 'undefined') ? VersionManager.current : "v1.8.0";
 
     const pkg = {
       format: "kuro_pure_data_package_v4",
@@ -1404,9 +1542,9 @@ const StorageManager = {
 };
 window.StorageManager = StorageManager;
 
-// 起動時：古い絵日記内写真のプール移行＆直近3日ハイブリッド自動退避
+// 起動時：古い絵日記内写真のプール移行＆直近3日ハイブリッド自動退避＆孤立ゴミ写真クリーンアップ
 (function() {
-  setTimeout(() => {
+  setTimeout(async () => {
     try {
       ['kuro', 'shiro', 'meechu'].forEach(charId => {
         const rawDiaries = localStorage.getItem(charId === 'kuro' ? 'kuro_data_diaries' : `kuro_data_diaries_${charId}`);
@@ -1427,7 +1565,8 @@ window.StorageManager = StorageManager;
           }
         }
       });
-      LocalArchiveDB.sweepOldDataToArchive();
+      await LocalArchiveDB.sweepOldDataToArchive();
+      await StorageManager.purgeOrphanPhotosSafely();
     } catch(e) {}
   }, 1000);
 })();
