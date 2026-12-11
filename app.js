@@ -1,5 +1,5 @@
 
-// [稼働Ver 作業版 Rev.56] 設定モーダル先頭スクロール・交代セリフ安全防壁完遂＆タッチ座標サニタイズスキンシップ完全実装司令塔
+// [稼働Ver 作業版 Rev.58] 写真ライフサイクル根本治療（アスペクト比完全保持スケーリング・写真化け完全解消・二重物理削除・孤立ゴミクリーンアップ完全連動）
 /* ==========================================================================
    AIペット アプリケーションUI ＆ 思考統括司令塔 (app.js)
    - 【純化設計】
@@ -10,6 +10,9 @@
    - 【責務】中央司令塔（AppCore）
      - アプリ状態遷移・ライフサイクル管理
      - ユーザー入力・音声・カメラ・対面認識・気象服装アドバイス・ゲームディスパッチ
+     - 写真撮影・アップロード時のアスペクト比完全保持適正スケーリング（構図崩れ・縦長化デグレード根本解消）
+     - 写真Lightbox拡大表示のSSOT直結（他日・他キャラ写真への化け防止恒久保証）
+     - 写真削除時の二重物理消去連動（LocalStorage + IndexedDB）＆孤立残骸クリーンアップ
      - おやつ・スキンシップ・挨拶・台詞のキャラクタープラグイン委譲（ポリモーフィズム）
      - パートナー交代引き継ぎバトンタッチセリフ（先行描画＆タイムライン永続化・同居感演出・例外防壁による100%完遂保証）
      - 連続なでなでコンボ判定＆タッチ座標サニタイズ連動エフェクトトリガー
@@ -1176,22 +1179,14 @@ const AppCore = {
     }
   },
 
-  async openPhotoLightbox(photoSrc, captionText = "📸 写真の全貌") {
+  /* ★ SSOT直結型 Lightbox拡大表示（他日・他キャラプールからの勝手なすり替えを完全撤廃） */
+  openPhotoLightbox(photoSrc, captionText = "📸 写真の全貌") {
     const modal = document.getElementById('photo-lightbox-modal');
     const fullImg = document.getElementById('lightbox-full-img');
     const caption = document.getElementById('lightbox-caption');
     if (!modal || !fullImg || !photoSrc) return;
 
-    let targetSrc = photoSrc;
-    const timeInfo = TimeProvider.getCurrentInfo();
-    const cur = getCurChar();
-    const pool = await StorageManager.getDailyPhotoPoolAsync(timeInfo.lifeLogKey, cur.id);
-    if (pool.length > 0) {
-      const match = pool.find(p => p.base64 && p.base64.length >= photoSrc.length);
-      if (match) targetSrc = match.base64;
-    }
-
-    fullImg.src = targetSrc;
+    fullImg.src = photoSrc;
     if (caption) caption.textContent = captionText;
     modal.classList.add('is-open');
     this.audio.playEffect('aizuchi');
@@ -1289,6 +1284,7 @@ const AppCore = {
     this._scrollToLatest(true);
   },
 
+  /* ★ 写真撮影・画像選択UI：アスペクト比完全維持・長辺スケーリング規格化（正方形クロップ永久撤廃） */
   _bindPhotoUploadUI() {
     const photoInput = document.getElementById('camera-photo-input');
     const photoBtn = document.getElementById('photo-action-btn');
@@ -1318,39 +1314,44 @@ const AppCore = {
         reader.onload = (evt) => {
           const img = new Image();
           img.onload = () => {
-            const origCanvas = document.createElement('canvas');
-            let ow = img.width, oh = img.height;
-            const maxOrig = 540;
-            if (ow > maxOrig || oh > maxOrig) {
-              if (ow >= oh) {
-                oh = Math.round((oh * maxOrig) / ow);
-                ow = maxOrig;
-              } else {
-                ow = Math.round((ow * maxOrig) / oh);
-                ow = maxOrig;
-              }
-            }
-            origCanvas.width = ow;
-            origCanvas.height = oh;
-            origCanvas.getContext('2d').drawImage(img, 0, 0, ow, oh);
-            const origData = origCanvas.toDataURL('image/jpeg', 0.68);
+            const w = img.width;
+            const h = img.height;
 
-            const slimCanvas = document.createElement('canvas');
-            let sw = img.width, sh = img.height;
-            const maxSlim = 320;
-            if (sw > maxSlim || sh > maxSlim) {
-              if (sw >= sh) {
-                sh = Math.round((sh * maxSlim) / sw);
-                sw = maxSlim;
+            // ① 原本用（アスペクト比完全保持・長辺最大800px・品質0.70）
+            const maxOrigDim = 800;
+            let origW = w, origH = h;
+            if (w > maxOrigDim || h > maxOrigDim) {
+              if (w >= h) {
+                origH = Math.round((h * maxOrigDim) / w);
+                origW = maxOrigDim;
               } else {
-                sw = Math.round((sw * maxSlim) / sh);
-                sh = maxSlim;
+                origW = Math.round((w * maxOrigDim) / h);
+                origH = maxOrigDim;
               }
             }
-            slimCanvas.width = sw;
-            slimCanvas.height = sh;
-            slimCanvas.getContext('2d').drawImage(img, 0, 0, sw, sh);
-            const slimData = slimCanvas.toDataURL('image/jpeg', 0.50);
+            const origCanvas = document.createElement('canvas');
+            origCanvas.width = Math.max(1, origW);
+            origCanvas.height = Math.max(1, origH);
+            origCanvas.getContext('2d').drawImage(img, 0, 0, origW, origH);
+            const origData = origCanvas.toDataURL('image/jpeg', 0.70);
+
+            // ② スナップ一覧・タイムライン用（アスペクト比完全保持・長辺最大360px・品質0.52）
+            const maxSlimDim = 360;
+            let slimW = w, slimH = h;
+            if (w > maxSlimDim || h > maxSlimDim) {
+              if (w >= h) {
+                slimH = Math.round((h * maxSlimDim) / w);
+                slimW = maxSlimDim;
+              } else {
+                slimW = Math.round((w * maxSlimDim) / h);
+                slimH = maxSlimDim;
+              }
+            }
+            const slimCanvas = document.createElement('canvas');
+            slimCanvas.width = Math.max(1, slimW);
+            slimCanvas.height = Math.max(1, slimH);
+            slimCanvas.getContext('2d').drawImage(img, 0, 0, slimW, slimH);
+            const slimData = slimCanvas.toDataURL('image/jpeg', 0.52);
 
             resolve({ originalBase64: origData, slimBase64: slimData });
           };
@@ -2373,22 +2374,21 @@ const AppCore = {
         if (e.target.closest('.btn-snap-del')) return;
         const selectedIdx = parseInt(item.dataset.idx, 10);
         if (selectedIdx > 0 && selectedIdx < photoPool.length) {
-          const chosen = photoPool.splice(selectedIdx, 1)[0];
-          photoPool.unshift(chosen);
-          localStorage.setItem(StorageManager._getDailyPhotosKey(cur.id, curDateKey), JSON.stringify(photoPool));
+          StorageManager.reorderDailyPhotoPool(curDateKey, selectedIdx, 0, cur.id);
           this._renderStudioDiaryPage();
         }
       };
     });
 
     pageContainer.querySelectorAll('.btn-snap-del').forEach(btn => {
-      btn.onclick = (e) => {
+      btn.onclick = async (e) => {
         e.stopPropagation();
-        if (window.confirm("この写真を削除しますか？")) {
+        if (window.confirm("この写真を削除しますか？\n（※スマホのストレージからも完全に消去されます）")) {
           const delIdx = parseInt(btn.dataset.del, 10);
-          StorageManager.removePhotoFromDailyPool(curDateKey, delIdx, cur.id);
+          await StorageManager.removePhotoFromDailyPool(curDateKey, delIdx, cur.id);
           this._renderStudioDiaryPage();
           this._updateStorageMonitorUI();
+          Toast.show("写真を完全に消去しました🗑️", "info", 1800);
         }
       };
     });
@@ -2696,6 +2696,19 @@ const AppCore = {
     document.getElementById('force-refresh-btn')?.addEventListener('click', () => this.forceRefreshApp());
     document.getElementById('diag-force-reload-btn')?.addEventListener('click', () => this.forceRefreshApp());
     document.getElementById('btn-download-backup')?.addEventListener('click', () => StorageManager.downloadDataPackage());
+
+    /* ★ 孤立ゴミ写真・残骸の完全物理クリーンアップ実行ボタン */
+    document.getElementById('btn-deep-clean-storage')?.addEventListener('click', async () => {
+      const cur = getCurChar();
+      if (!window.confirm("現在の日記やお写真（大切なデータ）は100%保護されます。\nすでに削除されたゴミデータ残骸のみをスマホから完全物理消去して容量を空けますか？")) return;
+      Toast.show("ストレージ残骸を安全に最適化中…🧹", "info", 2000);
+      const purged = await StorageManager.purgeOrphanPhotosSafely();
+      this._updateStorageMonitorUI();
+      let ack = `最適化完了！ゴミ写真残骸（${purged}日分）を完全に消去して容量を空けたニャ！🐾✨`;
+      if (cur.id === 'shiro') ack = `最適化完了！ゴミデータ（${purged}日分）を完全に消去して容量を解放したホ！🦉✨`;
+      else if (cur.id === 'meechu') ack = `最適化完了！不要な残骸（${purged}日分）を綺麗に消して容量をスッキリさせたよ♡🐾✨`;
+      Toast.show(ack, "success", 4000);
+    });
 
     document.getElementById('top-mute-btn')?.addEventListener('click', () => {
       this.resetActivityTimer();
